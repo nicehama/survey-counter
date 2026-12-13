@@ -678,6 +678,7 @@
       { id: 'big_stand', name: '대형스탠드', type: 'indoor' },
       { id: 'round360', name: '원형360', type: 'indoor' },
       { id: 'duct', name: '매립덕트', type: 'indoor' },
+      { id: '2way', name: '2way', type: 'indoor' },
       { id: 'outdoor', name: '실외기', type: 'outdoor' },
       { id: 'outdoor_multi', name: '실외기 멀티', type: 'outdoor' }
     ];
@@ -840,7 +841,10 @@
       try { return JSON.parse(localStorage.getItem('survey_custom_items') || '[]'); }
       catch { return []; }
     }
-    function getAllItems() { return [...DEFAULT_ITEMS, ...getCustomItems()]; }
+    function getAllItems() {
+      const defNames = new Set(DEFAULT_ITEMS.map(d => d.name));
+      return [...DEFAULT_ITEMS, ...getCustomItems().filter(c => !defNames.has(c.name))];
+    }
 
     function getCount(id) {
       const val = parseInt(localStorage.getItem('survey_cnt_' + id) || '0', 10);
