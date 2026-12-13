@@ -590,19 +590,24 @@
     <!-- 브랜드 · 차단기 · 비고 -->
     <div class="card">
       <div class="section-label" style="padding:0;">
-        <span>🏷️ 브랜드 · 차단기 · 비고</span>
+        <span>🏷️ 브랜드 · 층고 · 차단기 · 비고</span>
         <span style="font-size:11px;font-weight:500;">복수 선택 가능</span>
       </div>
       <div class="chips-row">
         <span class="chips-tag" style="width:36px;">브랜드</span>
         <div id="brandChips" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
       </div>
+      <div class="chips-row">
+        <span class="chips-tag" style="width:36px;">층고</span>
+        <div id="heightChips" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+      </div>
+      <input id="heightInput" class="text-input" type="text" placeholder="📏 층고 직접 입력 (예: 3.5m, 4.2m)" />
       <input id="breakerInput" class="text-input" type="text" placeholder="⚡ 차단기 위치 (예: 복도 끝 분전함, 계단실 옆)" />
       <div class="chips-row">
         <span class="chips-tag" style="width:36px;">특이</span>
         <div id="noteChips" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
       </div>
-      <input id="noteInput" class="text-input" type="text" placeholder="📝 추가 비고 메모 (예: 천장 높이 4m, 야간 작업)" />
+      <input id="noteInput" class="text-input" type="text" placeholder="📝 추가 비고 메모 (예: 야간 작업, 실내기 2대 분리)" />
     </div>
 
     <div id="confirmBar" class="confirm-bar">
@@ -671,9 +676,12 @@
     const DEFAULT_BLDGS = ['본관', '별관', '신관'];
     const DEFAULT_FLOORS = ['B1', '1층', '2층', '3층', '4층', '5층', '6층', '7층', '8층', '9층', '10층', '옥상'];
     const BRAND_LIST = ['삼성', 'LG', '캐리어', 'FCU'];
+    const HEIGHT_PRESETS = ['일반(3m 이하)', '3~4m', '4m 이상'];
     const NOTE_TAGS = ['엘베없음', '오래된건물', '수도멀리있음', '사다리필요', '주차협소'];
 
     const brandChips = document.getElementById('brandChips');
+    const heightChips = document.getElementById('heightChips');
+    const heightInput = document.getElementById('heightInput');
     const noteChips = document.getElementById('noteChips');
     const breakerInput = document.getElementById('breakerInput');
     const noteInput = document.getElementById('noteInput');
@@ -706,6 +714,21 @@
       });
 
       const selNotes = getSelectedSet('survey_note_tags');
+      const selectedHeight = heightInput.value.trim();
+      heightChips.innerHTML = '';
+      HEIGHT_PRESETS.forEach(h => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip' + (selectedHeight === h ? ' active' : '');
+        btn.textContent = h;
+        btn.addEventListener('click', () => {
+          heightInput.value = selectedHeight === h ? '' : h;
+          localStorage.setItem('survey_ceiling_height', heightInput.value);
+          renderMetaChips();
+        });
+        heightChips.appendChild(btn);
+      });
+
       noteChips.innerHTML = '';
       NOTE_TAGS.forEach(t => {
         const btn = document.createElement('button');
@@ -724,11 +747,12 @@
 
     function getCurrentMeta() {
       const brands = getSelectedSet('survey_brands').join(', ');
+      const ceilingHeight = heightInput.value.trim();
       const breaker = breakerInput.value.trim();
       const tags = getSelectedSet('survey_note_tags');
       const freeNote = noteInput.value.trim();
       const notes = [...tags, ...(freeNote ? [freeNote] : [])].join(', ');
-      return { brands, breaker, notes };
+      return { brands, ceilingHeight, breaker, notes };
     }
 
     function getCustomFloors() {
@@ -966,6 +990,96 @@
       showToast(`'${val}' 추가됨`);
     });
 
+    function autoSaveCurrentFloor() {
+      const items = getAllItems();
+      const counts = {};
+      const parts = [];
+      let total = 0;
+      for (const it of items) {
+        const c = getCount(it.id);
+        if (c > 0) { counts[it.id] = c; parts.push(`${it.name} ${c}`); total += c; }
+      }
+      const loc = getCurrentLoc();
+      const list = getHistory();
+      const existingIdx = list.findIndex(e => e.siteBase === loc.siteBase && e.building === loc.building && e.floor === loc.floor);
+      if (total === 0) {
+        if (existingIdx >= 0) {
+          list.splice(existingIdx, 1);
+          saveHistory(list.slice(0, 80));
+        }
+        return;
+      }
+      const now = new Date();
+      const timeStr = `${now.getMonth() + 1}/${now.getDate()} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+      const meta = getCurrentMeta();
+      const entryObj = {
+        site: `${loc.siteBase} ${loc.building} ${loc.floor}`,
+        siteBase: loc.siteBase,
+        building: loc.building,
+        floor: loc.floor,
+        total,
+        time: timeStr,
+        detail: parts.join(' · '),
+        fullText: buildCurrentSummaryText(),
+        counts,
+        brands: meta.brands,
+        ceilingHeight: meta.ceilingHeight,
+        breaker: meta.breaker,
+        notes: meta.notes,
+        brandArr: getSelectedSet('survey_brands'),
+        noteTagArr: getSelectedSet('survey_note_tags'),
+        freeNote: noteInput.value.trim()
+      };
+      if (existingIdx >= 0) list[existingIdx] = entryObj;
+      else list.unshift(entryObj);
+      saveHistory(list.slice(0, 80));
+    }
+
+    function loadFloorState(siteBase, building, floor) {
+      const list = getHistory();
+      const entry = list.find(e => (e.siteBase || '현장 답사') === siteBase && (e.building || '기본동') === building && (e.floor || '기본') === floor);
+      if (entry) {
+        const counts = extractCountsFromEntry(entry);
+        getAllItems().forEach(it => setCount(it.id, counts[it.id] || 0));
+        saveSelectedSet('survey_brands', Array.isArray(entry.brandArr) ? entry.brandArr : []);
+        saveSelectedSet('survey_note_tags', Array.isArray(entry.noteTagArr) ? entry.noteTagArr : []);
+        heightInput.value = entry.ceilingHeight || '';
+        breakerInput.value = entry.breaker || '';
+        noteInput.value = entry.freeNote || '';
+      } else {
+        getAllItems().forEach(it => setCount(it.id, 0));
+        saveSelectedSet('survey_brands', []);
+        saveSelectedSet('survey_note_tags', []);
+        heightInput.value = '';
+        breakerInput.value = '';
+        noteInput.value = '';
+      }
+      localStorage.setItem('survey_ceiling_height', heightInput.value);
+      localStorage.setItem('survey_breaker', breakerInput.value);
+      localStorage.setItem('survey_note', noteInput.value);
+    }
+
+    function switchLocation(nextBldg, nextFloor) {
+      const prev = getCurrentLoc();
+      if (prev.building === (nextBldg || '기본동') && prev.floor === (nextFloor || '기본')) return;
+      autoSaveCurrentFloor();
+      if (nextBldg !== null && nextBldg !== undefined) {
+        bldgInput.value = nextBldg;
+        localStorage.setItem('survey_bldg_name', nextBldg);
+      }
+      if (nextFloor !== null && nextFloor !== undefined) {
+        floorInput.value = nextFloor;
+        localStorage.setItem('survey_floor_name', nextFloor);
+      }
+      const next = getCurrentLoc();
+      loadFloorState(next.siteBase, next.building, next.floor);
+      renderChips();
+      renderMetaChips();
+      renderGrid();
+      renderHistory();
+      updateAllTotals();
+    }
+
     function renderChips() {
       const siteBase = getCurrentLoc().siteBase;
       const bldgs = getBldgsForSite(siteBase);
@@ -976,12 +1090,7 @@
         btn.type = 'button';
         btn.className = 'chip bldg' + (curB === b ? ' active' : '');
         btn.textContent = b;
-        btn.addEventListener('click', () => {
-          bldgInput.value = b;
-          localStorage.setItem('survey_bldg_name', b);
-          renderChips();
-          updateAllTotals();
-        });
+        btn.addEventListener('click', () => switchLocation(b, floorInput.value.trim() || '기본'));
         bldgChips.appendChild(btn);
       });
       const editBtn = document.createElement('button');
@@ -1003,12 +1112,7 @@
         btn.type = 'button';
         btn.className = 'chip' + (curF === fl ? ' active' : '');
         btn.textContent = fl;
-        btn.addEventListener('click', () => {
-          floorInput.value = fl;
-          localStorage.setItem('survey_floor_name', fl);
-          renderChips();
-          updateAllTotals();
-        });
+        btn.addEventListener('click', () => switchLocation(bldgInput.value.trim() || '기본동', fl));
         floorChips.appendChild(btn);
       });
       const fEditBtn = document.createElement('button');
@@ -1049,6 +1153,7 @@
         time: e.time,
         counts: extractCountsFromEntry(e),
         brands: e.brands || '',
+        ceilingHeight: e.ceilingHeight || '',
         breaker: e.breaker || '',
         notes: e.notes || ''
       }));
@@ -1059,6 +1164,7 @@
         if (idx >= 0) {
           entries[idx].counts = curCounts;
           entries[idx].brands = meta.brands;
+          entries[idx].ceilingHeight = meta.ceilingHeight;
           entries[idx].breaker = meta.breaker;
           entries[idx].notes = meta.notes;
         } else {
@@ -1330,6 +1436,7 @@
       if (money > 0) res += `\n예상 견적: ${formatWon(applyVat(money))} (${isVatOn() ? '부가세 포함' : '부가세 별도'})`;
       const meta = getCurrentMeta();
       if (meta.brands) res += `\n브랜드: ${meta.brands}`;
+      if (meta.ceilingHeight) res += `\n층고: ${meta.ceilingHeight}`;
       if (meta.breaker) res += `\n차단기: ${meta.breaker}`;
       if (meta.notes) res += `\n비고: ${meta.notes}`;
       return res;
@@ -1376,6 +1483,7 @@
             let line = `  · ${fe.floor} (${fSum}대): ${parts.join(', ')}`;
             const extras = [];
             if (fe.brands) extras.push(`브랜드:${fe.brands}`);
+            if (fe.ceilingHeight) extras.push(`층고:${fe.ceilingHeight}`);
             if (fe.breaker) extras.push(`차단기:${fe.breaker}`);
             if (fe.notes) extras.push(`비고:${fe.notes}`);
             if (extras.length > 0) line += ` [${extras.join(' / ')}]`;
@@ -1460,11 +1568,11 @@
           const amt = p * c;
           money += amt;
           if (it.type === 'outdoor') outdoor += c; else indoor += c;
-          rows.push([siteBase, building, floor, timeStr, it.type === 'outdoor' ? '실외기' : '실내기', it.name, c, p || '', amt || '', m.brands || '', m.breaker || '', m.notes || '']);
+          rows.push([siteBase, building, floor, timeStr, it.type === 'outdoor' ? '실외기' : '실내기', it.name, c, p || '', amt || '', m.brands || '', m.ceilingHeight || '', m.breaker || '', m.notes || '']);
         }
       }
       if (rows.length > 0) {
-        rows.push([siteBase, building, floor, timeStr, '층 소계', `실내 ${indoor} / 실외 ${outdoor}`, indoor + outdoor, '', money || '', m.brands || '', m.breaker || '', m.notes || '']);
+        rows.push([siteBase, building, floor, timeStr, '층 소계', `실내 ${indoor} / 실외 ${outdoor}`, indoor + outdoor, '', money || '', m.brands || '', m.ceilingHeight || '', m.breaker || '', m.notes || '']);
       }
       return rows;
     }
@@ -1481,7 +1589,7 @@
       const entries = getMergedEntriesForSite(siteBase);
       if (entries.length === 0) { showToast('내려받을 내역이 없습니다'); return; }
 
-      const rows = [['현장명', '동', '층', '일시', '구분', '품목', '수량', '단가', '금액', '브랜드', '차단기위치', '비고']];
+      const rows = [['현장명', '동', '층', '일시', '구분', '품목', '수량', '단가', '금액', '브랜드', '층고', '차단기위치', '비고']];
       const totalCounts = {};
       const bldgMap = new Map();
       entries.forEach(e => {
@@ -1502,11 +1610,11 @@
             }
           });
         });
-        rows.push([siteBase, bName, '동 소계', timeStr, '동 합계', `실내 ${bIn} / 실외 ${bOut}`, bIn + bOut, '', bMoney || '', '', '', '']);
+        rows.push([siteBase, bName, '동 소계', timeStr, '동 합계', `실내 ${bIn} / 실외 ${bOut}`, bIn + bOut, '', bMoney || '', '', '', '', '']);
       });
 
       rows.push([]);
-      rows.push([siteBase, '전체', '전체 합계', timeStr, '품목별 합계', '', '', '', '', '', '', '']);
+      rows.push([siteBase, '전체', '전체 합계', timeStr, '품목별 합계', '', '', '', '', '', '', '', '']);
       let gIn = 0, gOut = 0, gMoney = 0;
       items.forEach(it => {
         const c = totalCounts[it.id] || 0;
@@ -1515,12 +1623,12 @@
           const amt = p * c;
           gMoney += amt;
           if (it.type === 'outdoor') gOut += c; else gIn += c;
-          rows.push([siteBase, '전체', '전체 합계', timeStr, it.type === 'outdoor' ? '실외기' : '실내기', it.name, c, p || '', amt || '', '', '', '']);
+          rows.push([siteBase, '전체', '전체 합계', timeStr, it.type === 'outdoor' ? '실외기' : '실내기', it.name, c, p || '', amt || '', '', '', '', '']);
         }
       });
-      rows.push([siteBase, '전체', '전체 합계', timeStr, '총합계(공급가)', `실내 ${gIn} / 실외 ${gOut}`, gIn + gOut, '', gMoney || '', '', '', '']);
+      rows.push([siteBase, '전체', '전체 합계', timeStr, '총합계(공급가)', `실내 ${gIn} / 실외 ${gOut}`, gIn + gOut, '', gMoney || '', '', '', '', '']);
       if (gMoney > 0 && isVatOn()) {
-        rows.push([siteBase, '전체', '전체 합계', timeStr, '총합계(부가세포함)', '', gIn + gOut, '', applyVat(gMoney), '', '', '']);
+        rows.push([siteBase, '전체', '전체 합계', timeStr, '총합계(부가세포함)', '', gIn + gOut, '', applyVat(gMoney), '', '', '', '']);
       }
 
       const safe = siteBase.replace(/[\\/:*?"<>|]/g, '_');
@@ -1560,6 +1668,7 @@
         fullText: buildCurrentSummaryText(),
         counts,
         brands: meta.brands,
+        ceilingHeight: meta.ceilingHeight,
         breaker: meta.breaker,
         notes: meta.notes,
         brandArr: getSelectedSet('survey_brands'),
@@ -1655,7 +1764,7 @@
 
             const detail = document.createElement('div');
             detail.className = 'floor-detail';
-            const extraInfo = [entry.brands ? `🏷️${entry.brands}` : '', entry.breaker ? `⚡${entry.breaker}` : '', entry.notes ? `📝${entry.notes}` : ''].filter(Boolean).join(' · ');
+            const extraInfo = [entry.brands ? `🏷️${entry.brands}` : '', entry.ceilingHeight ? `📏${entry.ceilingHeight}` : '', entry.breaker ? `⚡${entry.breaker}` : '', entry.notes ? `📝${entry.notes}` : ''].filter(Boolean).join(' · ');
             detail.textContent = entry.detail + (extraInfo ? `\n${extraInfo}` : '');
             detail.style.whiteSpace = 'pre-line';
 
@@ -1676,8 +1785,10 @@
               localStorage.setItem('survey_floor_name', floorInput.value);
               saveSelectedSet('survey_brands', Array.isArray(entry.brandArr) ? entry.brandArr : []);
               saveSelectedSet('survey_note_tags', Array.isArray(entry.noteTagArr) ? entry.noteTagArr : []);
+              heightInput.value = entry.ceilingHeight || '';
               breakerInput.value = entry.breaker || '';
               noteInput.value = entry.freeNote || '';
+              localStorage.setItem('survey_ceiling_height', heightInput.value);
               localStorage.setItem('survey_breaker', breakerInput.value);
               localStorage.setItem('survey_note', noteInput.value);
               const counts = extractCountsFromEntry(entry);
@@ -1753,8 +1864,10 @@
     bldgInput.addEventListener('input', () => { localStorage.setItem('survey_bldg_name', bldgInput.value); renderChips(); updateAllTotals(); });
     floorInput.addEventListener('input', () => { localStorage.setItem('survey_floor_name', floorInput.value); renderChips(); updateAllTotals(); });
 
+    heightInput.value = localStorage.getItem('survey_ceiling_height') || '';
     breakerInput.value = localStorage.getItem('survey_breaker') || '';
     noteInput.value = localStorage.getItem('survey_note') || '';
+    heightInput.addEventListener('input', () => { localStorage.setItem('survey_ceiling_height', heightInput.value); renderMetaChips(); });
     breakerInput.addEventListener('input', () => localStorage.setItem('survey_breaker', breakerInput.value));
     noteInput.addEventListener('input', () => localStorage.setItem('survey_note', noteInput.value));
 
