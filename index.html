@@ -1,0 +1,1657 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>현장답사 수량 카운터</title>
+
+  <!-- 아이폰 사파리 홈 화면 추가(PWA) -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="수량카운터" />
+  <meta name="theme-color" content="#0284c7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0b1120" media="(prefers-color-scheme: dark)" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-2: #e2e8f0;
+      --ink: #0f172a;
+      --ink-muted: #64748b;
+      --border: #cbd5e1;
+      --accent: #0284c7;
+      --accent-soft: #e0f2fe;
+      --accent-ink: #0369a1;
+      --outdoor: #d97706;
+      --outdoor-soft: #fef3c7;
+      --outdoor-ink: #b45309;
+      --money: #059669;
+      --money-soft: #d1fae5;
+      --money-ink: #047857;
+      --bldg: #6366f1;
+      --bldg-soft: #e0e7ff;
+      --bldg-ink: #4338ca;
+      --danger: #dc2626;
+      --danger-soft: #fee2e2;
+      --shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+      --tap-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #162032;
+        --surface-2: #1e293b;
+        --ink: #f8fafc;
+        --ink-muted: #94a3b8;
+        --border: #334155;
+        --accent: #38bdf8;
+        --accent-soft: rgba(56, 189, 248, 0.15);
+        --accent-ink: #7dd3fc;
+        --outdoor: #fbbf24;
+        --outdoor-soft: rgba(251, 191, 36, 0.15);
+        --outdoor-ink: #fde68a;
+        --money: #34d399;
+        --money-soft: rgba(52, 211, 153, 0.15);
+        --money-ink: #6ee7b7;
+        --bldg: #818cf8;
+        --bldg-soft: rgba(129, 140, 248, 0.16);
+        --bldg-ink: #a5b4fc;
+        --danger: #f87171;
+        --danger-soft: rgba(248, 113, 113, 0.16);
+        --shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+        --tap-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+      }
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+      overscroll-behavior-y: contain;
+    }
+
+    .app {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: calc(12px + env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .loc-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .loc-site { grid-column: span 2; }
+
+    .text-input {
+      width: 100%;
+      min-width: 0;
+      height: 40px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 0 12px;
+      outline: none;
+    }
+    .text-input:focus { border-color: var(--accent); }
+    .text-input::placeholder { color: var(--ink-muted); font-weight: 400; }
+
+    .chips-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .chips-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      min-width: 0;
+      scrollbar-width: none;
+    }
+    .chips-row::-webkit-scrollbar { display: none; }
+
+    .chips-tag {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--ink-muted);
+      flex-shrink: 0;
+      width: 24px;
+    }
+
+    .chip {
+      flex-shrink: 0;
+      height: 29px;
+      padding: 0 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--ink-muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .chip.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .chip.bldg.active {
+      background: var(--bldg);
+      border-color: var(--bldg);
+      color: #fff;
+    }
+    .chip-edit-btn {
+      flex-shrink: 0;
+      height: 29px;
+      padding: 0 9px;
+      border-radius: 999px;
+      border: 1px dashed var(--bldg);
+      background: transparent;
+      color: var(--bldg-ink);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .chip-edit-btn.floor-edit {
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+    .bldg-editor {
+      display: none;
+      background: var(--bg);
+      border: 1px solid var(--bldg);
+      border-radius: 11px;
+      padding: 8px 10px;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .bldg-editor.floor-editor {
+      border-color: var(--accent);
+    }
+    .bldg-editor.open { display: flex; }
+    .bldg-editor-row { display: flex; gap: 6px; }
+    .bldg-del-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      height: 26px; padding: 0 8px; border-radius: 999px;
+      background: var(--bldg-soft); color: var(--bldg-ink);
+      font-size: 12px; font-weight: 700; border: none; cursor: pointer;
+    }
+
+    .summary-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .stat-box {
+      background: var(--bg);
+      border-radius: 12px;
+      padding: 8px 6px;
+      text-align: center;
+      border: 1px solid var(--border);
+    }
+    .stat-box.total { background: var(--accent-soft); border-color: transparent; }
+    .stat-label { font-size: 11px; color: var(--ink-muted); font-weight: 600; margin-bottom: 2px; }
+    .stat-box.total .stat-label { color: var(--accent-ink); }
+    .stat-num { font-family: 'JetBrains Mono', monospace; font-size: 22px; font-weight: 800; line-height: 1.1; }
+    .stat-box.total .stat-num { color: var(--accent-ink); }
+
+    .est-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--money-soft);
+      border-radius: 11px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--money-ink);
+    }
+    .est-amount { font-family: 'JetBrains Mono', monospace; font-size: 15px; font-weight: 800; }
+
+    /* 동별 & 현장 전체 합산 보드 */
+    .total-board {
+      background: var(--surface);
+      border: 2px solid var(--accent);
+      border-radius: 18px;
+      padding: 14px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .board-block {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .board-block.bldg-block { border-color: var(--bldg); }
+
+    .board-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .board-title { font-size: 14px; font-weight: 800; color: var(--accent-ink); }
+    .board-block.bldg-block .board-title { color: var(--bldg-ink); }
+    .board-sub { font-size: 12px; font-weight: 700; color: var(--ink-muted); }
+
+    .item-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+    .item-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 7px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink);
+    }
+    .item-pill.bldg-pill {
+      background: var(--bldg-soft);
+      border-color: transparent;
+      color: var(--bldg-ink);
+    }
+
+    .vat-toggle {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      cursor: pointer;
+    }
+
+    .section-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      padding: 0 4px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (min-width: 600px) {
+      .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    }
+
+    .tile {
+      position: relative;
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 18px;
+      padding: 14px 12px 12px;
+      min-height: 108px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      cursor: pointer;
+      user-select: none;
+      box-shadow: var(--shadow);
+      transition: transform 0.08s ease, border-color 0.12s ease;
+    }
+    .tile:active { transform: scale(0.96); box-shadow: var(--tap-shadow); }
+    .tile.active { border-color: var(--accent); }
+    .tile.outdoor.active { border-color: var(--outdoor); }
+    .tile.pulse { animation: pop 0.18s ease-out; }
+    @keyframes pop {
+      0% { transform: scale(0.96); }
+      50% { transform: scale(1.02); }
+      100% { transform: scale(1); }
+    }
+
+    .tile-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 4px; }
+    .tile-name { font-size: 16px; font-weight: 800; line-height: 1.25; word-break: keep-all; }
+    .tile-price { font-size: 11px; color: var(--money-ink); font-weight: 700; margin-top: 2px; }
+    .tile-badge {
+      font-size: 10px; font-weight: 700; padding: 3px 6px; border-radius: 999px;
+      background: var(--accent-soft); color: var(--accent-ink); flex-shrink: 0;
+    }
+    .tile.outdoor .tile-badge { background: var(--outdoor-soft); color: var(--outdoor-ink); }
+    .tile-bottom { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 8px; }
+    .tile-count { font-family: 'JetBrains Mono', monospace; font-size: 34px; font-weight: 800; line-height: 1; color: var(--ink-muted); }
+    .tile.active .tile-count { color: var(--accent); }
+    .tile.outdoor.active .tile-count { color: var(--outdoor); }
+
+    .minus-btn {
+      width: 38px; height: 38px; border-radius: 11px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--ink);
+      font-size: 20px; font-weight: 700; display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .minus-btn:disabled { opacity: 0.3; cursor: default; }
+
+    .actions-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .btn {
+      height: 44px; border-radius: 13px; border: none; font-family: inherit;
+      font-size: 14px; font-weight: 700; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 10px;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--accent); color: #fff; font-size: 15px; }
+    .btn-money { background: var(--money); color: #fff; font-size: 14px; }
+    .btn-secondary { background: var(--surface); color: var(--ink); border: 1px solid var(--border); }
+    .btn-danger { background: var(--danger-soft); color: var(--danger); }
+
+    .btn-sm {
+      height: 30px; padding: 0 9px; border-radius: 8px; border: none;
+      font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+
+    .price-toggle-btn {
+      width: 100%; display: flex; justify-content: space-between; align-items: center;
+      background: none; border: none; color: var(--ink); font-family: inherit;
+      font-size: 14px; font-weight: 800; padding: 2px 0; cursor: pointer;
+    }
+    .price-grid { display: none; grid-template-columns: 1fr; gap: 8px; margin-top: 4px; }
+    .price-grid.open { display: grid; }
+    @media (min-width: 600px) { .price-grid.open { grid-template-columns: 1fr 1fr; } }
+
+    .price-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px;
+    }
+    .price-row label { font-size: 13px; font-weight: 700; flex: 1; }
+    .price-input-wrap { display: flex; align-items: center; gap: 4px; }
+    .price-input {
+      width: 108px; height: 34px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--ink); font-family: 'JetBrains Mono', monospace;
+      font-size: 14px; font-weight: 700; text-align: right; padding: 0 8px; outline: none;
+    }
+
+    .confirm-bar {
+      display: none; background: var(--danger-soft); border: 1px solid var(--danger);
+      border-radius: 14px; padding: 10px 14px; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .confirm-bar.show { display: flex; }
+    .confirm-text { font-size: 13px; font-weight: 700; color: var(--danger); }
+    .confirm-btns { display: flex; gap: 6px; flex-shrink: 0; }
+
+    .summary-preview {
+      display: none; background: var(--surface); border: 1px solid var(--accent);
+      border-radius: 14px; padding: 12px 14px; flex-direction: column; gap: 8px;
+    }
+    .summary-preview.show { display: flex; }
+    .summary-preview-text {
+      width: 100%; min-height: 150px; border: 1px solid var(--border); border-radius: 10px;
+      background: var(--bg); color: var(--ink); font-family: inherit; font-size: 13px;
+      line-height: 1.5; padding: 10px; resize: vertical; user-select: text; -webkit-user-select: text;
+    }
+
+    .add-box { display: flex; gap: 8px; }
+    .add-input {
+      flex: 1; min-width: 0; height: 40px; border-radius: 11px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--ink); font-family: inherit; font-size: 14px; padding: 0 12px; outline: none;
+    }
+    .add-select {
+      height: 40px; border-radius: 11px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--ink); font-family: inherit; font-size: 13px; padding: 0 8px;
+    }
+
+    /* 저장 내역: 현장 > 동 > 층 */
+    .site-group {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 14px;
+      padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .site-group-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding-bottom: 6px; border-bottom: 1px solid var(--border); flex-wrap: wrap;
+    }
+    .site-group-name { font-size: 15px; font-weight: 800; }
+    .site-group-meta { font-size: 12px; font-weight: 700; color: var(--accent-ink); }
+
+    .bldg-group {
+      display: flex; flex-direction: column; gap: 6px;
+      padding-left: 6px; border-left: 3px solid var(--bldg);
+    }
+    .bldg-group-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .bldg-group-name { font-size: 13px; font-weight: 800; color: var(--bldg-ink); }
+
+    .floor-item {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 9px 11px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .floor-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .floor-title { font-size: 13px; font-weight: 700; }
+    .floor-time { font-size: 11px; color: var(--ink-muted); }
+    .floor-detail { font-size: 12px; color: var(--ink-muted); line-height: 1.4; }
+    .floor-actions { display: flex; gap: 6px; margin-top: 2px; flex-wrap: wrap; }
+
+    .toast {
+      position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom));
+      transform: translateX(-50%) translateY(20px); background: #0f172a; color: #fff;
+      padding: 10px 18px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; z-index: 100; white-space: nowrap;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- 현장 > 동 > 층 입력 -->
+    <div class="card">
+      <div class="loc-grid">
+        <input id="siteName" class="text-input loc-site" type="text" placeholder="현장명 (예: 덕산네오룩스)" />
+        <input id="bldgName" class="text-input" type="text" placeholder="동/건물 (예: 연구동)" />
+        <input id="floorName" class="text-input" type="text" placeholder="층/구역 (예: 1층)" />
+      </div>
+
+      <div class="chips-wrap">
+        <div class="chips-row">
+          <span class="chips-tag">동</span>
+          <div id="bldgChips" style="display:flex;gap:6px;align-items:center;"></div>
+        </div>
+        <div id="bldgEditor" class="bldg-editor">
+          <div class="bldg-editor-row">
+            <input id="newBldgInput" class="text-input" style="height:34px;font-size:13px;background:var(--surface);" type="text" placeholder="동 이름 추가 (예: 프로동, 별관, 1동)" />
+            <button id="addBldgBtn" class="btn-sm" style="height:34px;background:var(--bldg);color:#fff;flex-shrink:0;">+ 추가</button>
+          </div>
+          <div id="bldgDelList" style="display:flex;flex-wrap:wrap;gap:5px;"></div>
+        </div>
+        <div class="chips-row">
+          <span class="chips-tag">층</span>
+          <div id="floorChips" style="display:flex;gap:6px;align-items:center;"></div>
+        </div>
+        <div id="floorEditor" class="bldg-editor floor-editor">
+          <div class="bldg-editor-row">
+            <input id="maxFloorInput" class="text-input" style="height:34px;font-size:13px;background:var(--surface);" type="number" inputmode="numeric" placeholder="최고층 (예: 20)" />
+            <button id="genFloorsBtn" class="btn-sm" style="height:34px;background:var(--accent);color:#fff;flex-shrink:0;">1~N층 생성</button>
+          </div>
+          <div class="bldg-editor-row">
+            <input id="newFloorInput" class="text-input" style="height:34px;font-size:13px;background:var(--surface);" type="text" placeholder="직접 추가 (예: B2, 19층, PH)" />
+            <button id="addFloorBtn" class="btn-sm" style="height:34px;background:var(--accent);color:#fff;flex-shrink:0;">+ 추가</button>
+          </div>
+          <div id="floorDelList" style="display:flex;flex-wrap:wrap;gap:5px;"></div>
+        </div>
+      </div>
+
+      <div class="summary-strip">
+        <div class="stat-box">
+          <div class="stat-label">현재 층 실내기</div>
+          <div id="indoorSum" class="stat-num">0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">현재 층 실외기</div>
+          <div id="outdoorSum" class="stat-num">0</div>
+        </div>
+        <div class="stat-box total">
+          <div class="stat-label">현재 층 합계</div>
+          <div id="totalSum" class="stat-num">0</div>
+        </div>
+      </div>
+
+      <div id="currentEstBanner" class="est-banner" style="display:none;">
+        <span id="currentEstLabel">현재 층 예상 견적</span>
+        <span id="currentEstAmount" class="est-amount">0원</span>
+      </div>
+    </div>
+
+    <!-- 동별 · 현장 전체 합산 보드 -->
+    <div id="totalBoard" class="total-board" style="display:none;">
+      <div class="board-head">
+        <span style="font-size:15px;font-weight:800;">📊 현장 집계 · 예상 견적</span>
+        <label class="vat-toggle">
+          <input id="vatCheck" type="checkbox" />
+          <span>부가세 10% 포함</span>
+        </label>
+      </div>
+
+      <!-- 현재 동 합계 -->
+      <div id="bldgBoard" class="board-block bldg-block" style="display:none;">
+        <div class="board-head">
+          <span id="bldgBoardTitle" class="board-title">🏢 동 합계</span>
+          <span id="bldgBoardSub" class="board-sub"></span>
+        </div>
+        <div id="bldgItemPills" class="item-pills"></div>
+        <div id="bldgEstLine" style="font-size:12px;font-weight:800;color:var(--money-ink);display:none;"></div>
+      </div>
+
+      <!-- 현장 전체 합계 -->
+      <div class="board-block">
+        <div class="board-head">
+          <span id="siteBoardTitle" class="board-title">🏗️ 현장 전체</span>
+          <span id="siteBoardSub" class="board-sub"></span>
+        </div>
+        <div id="bldgBreakdownPills" class="item-pills"></div>
+        <div id="totalItemPills" class="item-pills"></div>
+        <div id="siteEstBanner" class="est-banner" style="display:none;">
+          <span id="siteEstLabel">현장 전체 예상 견적</span>
+          <span id="siteEstAmount" class="est-amount">0원</span>
+        </div>
+      </div>
+
+      <div class="actions-row">
+        <button id="copyAllBtn" class="btn btn-primary" style="height:40px;">📋 현장 전체 요약</button>
+        <button id="excelAllBtn" class="btn btn-money" style="height:40px;">📊 현장 전체 엑셀</button>
+      </div>
+    </div>
+
+    <div class="section-label">
+      <span>카드를 누르면 +1</span>
+      <span>− 버튼으로 수정</span>
+    </div>
+
+    <div id="grid" class="grid"></div>
+
+    <div id="confirmBar" class="confirm-bar">
+      <span class="confirm-text">현재 층 카운트를 0으로 초기화할까요?</span>
+      <div class="confirm-btns">
+        <button id="cancelResetBtn" class="btn-sm" style="background:var(--surface);color:var(--ink);">취소</button>
+        <button id="confirmResetBtn" class="btn-sm" style="background:var(--danger);color:#fff;">초기화</button>
+      </div>
+    </div>
+
+    <div class="actions-row">
+      <button id="saveBtn" class="btn btn-primary" style="grid-column:span 2;">💾 이 층 기록 저장하기</button>
+      <button id="copyBtn" class="btn btn-secondary">📋 현재 층 요약</button>
+      <button id="excelBtn" class="btn btn-money">📊 현장 전체 엑셀</button>
+      <button id="resetBtn" class="btn btn-danger" style="grid-column:span 2;">🔄 현재 층 초기화</button>
+    </div>
+
+    <div id="summaryPreview" class="summary-preview">
+      <div class="section-label" style="padding:0;">
+        <span>아래 글자를 꾹 눌러 복사하세요</span>
+        <button id="closePreviewBtn" class="btn-sm" style="background:var(--surface-2);color:var(--ink);">닫기</button>
+      </div>
+      <textarea id="summaryPreviewText" class="summary-preview-text" readonly></textarea>
+    </div>
+
+    <div class="card">
+      <button id="priceToggleBtn" class="price-toggle-btn" type="button">
+        <span>💰 품목별 단가 설정 (예상 견적용)</span>
+        <span id="priceToggleArrow">▼</span>
+      </button>
+      <div id="priceGrid" class="price-grid"></div>
+    </div>
+
+    <div class="add-box">
+      <input id="customName" class="add-input" type="text" placeholder="필요 시 품목 추가 (예: 2way)" />
+      <select id="customType" class="add-select">
+        <option value="indoor">실내기</option>
+        <option value="outdoor">실외기</option>
+      </select>
+      <button id="addItemBtn" class="btn btn-secondary" style="height:40px;padding:0 14px;">+ 추가</button>
+    </div>
+
+    <div id="historySection" class="card" style="display:none;">
+      <div class="section-label" style="padding:0;">
+        <span>저장된 현장 · 동 · 층별 내역</span>
+      </div>
+      <div id="historyList" style="display:flex;flex-direction:column;gap:10px;"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const DEFAULT_ITEMS = [
+      { id: '4way', name: '4way', type: 'indoor' },
+      { id: '1way', name: '1way', type: 'indoor' },
+      { id: 'stand', name: '스탠드', type: 'indoor' },
+      { id: 'wall', name: '벽걸이', type: 'indoor' },
+      { id: 'big_stand', name: '대형스탠드', type: 'indoor' },
+      { id: 'round360', name: '원형360', type: 'indoor' },
+      { id: 'duct', name: '매립덕트', type: 'indoor' },
+      { id: 'outdoor', name: '실외기', type: 'outdoor' },
+      { id: 'outdoor_multi', name: '실외기 멀티', type: 'outdoor' }
+    ];
+
+    const DEFAULT_BLDGS = ['본관', '별관', '신관'];
+    const DEFAULT_FLOORS = ['B1', '1층', '2층', '3층', '4층', '5층', '6층', '7층', '8층', '9층', '10층', '옥상'];
+
+    function getCustomFloors() {
+      try {
+        const arr = JSON.parse(localStorage.getItem('survey_floor_list') || 'null');
+        return Array.isArray(arr) && arr.length > 0 ? arr : [...DEFAULT_FLOORS];
+      } catch { return [...DEFAULT_FLOORS]; }
+    }
+    function saveCustomFloors(arr) {
+      localStorage.setItem('survey_floor_list', JSON.stringify(arr));
+    }
+
+    function getSiteBldgsMap() {
+      try { return JSON.parse(localStorage.getItem('survey_site_bldgs') || '{}'); }
+      catch { return {}; }
+    }
+    function saveSiteBldgsMap(map) {
+      localStorage.setItem('survey_site_bldgs', JSON.stringify(map));
+    }
+    function getBldgsForSite(siteBase) {
+      const map = getSiteBldgsMap();
+      if (Array.isArray(map[siteBase]) && map[siteBase].length > 0) return map[siteBase];
+      // 저장된 내역에 이미 등장한 동이 있으면 자동으로 포함
+      const fromHist = [...new Set(getHistory().filter(e => e.siteBase === siteBase).map(e => e.building).filter(Boolean))];
+      return fromHist.length > 0 ? fromHist : [...DEFAULT_BLDGS];
+    }
+
+    const siteInput = document.getElementById('siteName');
+    const bldgInput = document.getElementById('bldgName');
+    const floorInput = document.getElementById('floorName');
+    const bldgChips = document.getElementById('bldgChips');
+    const floorChips = document.getElementById('floorChips');
+    const grid = document.getElementById('grid');
+    const indoorSumEl = document.getElementById('indoorSum');
+    const outdoorSumEl = document.getElementById('outdoorSum');
+    const totalSumEl = document.getElementById('totalSum');
+    const currentEstBanner = document.getElementById('currentEstBanner');
+    const currentEstLabel = document.getElementById('currentEstLabel');
+    const currentEstAmount = document.getElementById('currentEstAmount');
+    const totalBoard = document.getElementById('totalBoard');
+    const bldgBoard = document.getElementById('bldgBoard');
+    const bldgBoardTitle = document.getElementById('bldgBoardTitle');
+    const bldgBoardSub = document.getElementById('bldgBoardSub');
+    const bldgItemPills = document.getElementById('bldgItemPills');
+    const bldgEstLine = document.getElementById('bldgEstLine');
+    const siteBoardTitle = document.getElementById('siteBoardTitle');
+    const siteBoardSub = document.getElementById('siteBoardSub');
+    const bldgBreakdownPills = document.getElementById('bldgBreakdownPills');
+    const totalItemPills = document.getElementById('totalItemPills');
+    const siteEstBanner = document.getElementById('siteEstBanner');
+    const siteEstLabel = document.getElementById('siteEstLabel');
+    const siteEstAmount = document.getElementById('siteEstAmount');
+    const vatCheck = document.getElementById('vatCheck');
+    const confirmBar = document.getElementById('confirmBar');
+    const toastEl = document.getElementById('toast');
+    const historySection = document.getElementById('historySection');
+    const historyList = document.getElementById('historyList');
+    const summaryPreview = document.getElementById('summaryPreview');
+    const summaryPreviewText = document.getElementById('summaryPreviewText');
+    const priceGrid = document.getElementById('priceGrid');
+    const priceToggleArrow = document.getElementById('priceToggleArrow');
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2100);
+    }
+
+    function pad2(n) { return String(n).padStart(2, '0'); }
+    function formatWon(n) { return Number(n || 0).toLocaleString('ko-KR') + '원'; }
+
+    function getCustomItems() {
+      try { return JSON.parse(localStorage.getItem('survey_custom_items') || '[]'); }
+      catch { return []; }
+    }
+    function getAllItems() { return [...DEFAULT_ITEMS, ...getCustomItems()]; }
+
+    function getCount(id) {
+      const val = parseInt(localStorage.getItem('survey_cnt_' + id) || '0', 10);
+      return isNaN(val) || val < 0 ? 0 : val;
+    }
+    function setCount(id, val) { localStorage.setItem('survey_cnt_' + id, String(Math.max(0, val))); }
+
+    function getUnitPrice(id) {
+      const val = parseInt(localStorage.getItem('survey_price_' + id) || '0', 10);
+      return isNaN(val) || val < 0 ? 0 : val;
+    }
+    function setUnitPrice(id, val) { localStorage.setItem('survey_price_' + id, String(Math.max(0, val))); }
+
+    function isVatOn() { return localStorage.getItem('survey_vat_on') === '1'; }
+    function applyVat(amount) { return isVatOn() ? Math.round(amount * 1.1) : amount; }
+
+    function parseLegacySite(rawSite) {
+      const s = (rawSite || '').trim();
+      if (!s) return { siteBase: '현장 답사', building: '기본동', floor: '기본' };
+      const tokens = s.split(/\s+/);
+      let floor = '기본';
+      let building = '기본동';
+      let rest = [...tokens];
+
+      const last = rest[rest.length - 1];
+      if (rest.length > 1 && /^(B\d+|\d+층|지하\d*층|옥상)$/i.test(last)) {
+        floor = rest.pop();
+      }
+      const last2 = rest[rest.length - 1];
+      if (rest.length > 1 && /(동|관|실|센터)$/.test(last2)) {
+        building = rest.pop();
+      }
+      return { siteBase: rest.join(' ') || s, building, floor };
+    }
+
+    function getHistory() {
+      try {
+        const list = JSON.parse(localStorage.getItem('survey_history') || '[]');
+        return list.map(e => {
+          if (e.building !== undefined) return e;
+          const p = parseLegacySite(e.site);
+          return { ...e, siteBase: p.siteBase, building: p.building, floor: p.floor };
+        });
+      } catch { return []; }
+    }
+    function saveHistory(list) { localStorage.setItem('survey_history', JSON.stringify(list)); }
+
+    function extractCountsFromEntry(entry) {
+      if (entry.counts && typeof entry.counts === 'object') return entry.counts;
+      const items = getAllItems();
+      const map = {};
+      if (Array.isArray(entry.rows)) {
+        for (const r of entry.rows) {
+          if (r[2] === '실내기' || r[2] === '실외기') {
+            const matched = items.find(it => it.name === r[3]);
+            if (matched) map[matched.id] = (map[matched.id] || 0) + (Number(r[4]) || 0);
+          }
+        }
+      }
+      return map;
+    }
+
+    const bldgEditor = document.getElementById('bldgEditor');
+    const newBldgInput = document.getElementById('newBldgInput');
+    const bldgDelList = document.getElementById('bldgDelList');
+
+    function renderBldgEditor() {
+      const siteBase = getCurrentLoc().siteBase;
+      const bldgs = getBldgsForSite(siteBase);
+      bldgDelList.innerHTML = '';
+      bldgs.forEach(b => {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'bldg-del-pill';
+        pill.textContent = `${b} ×`;
+        pill.addEventListener('click', () => {
+          const next = bldgs.filter(x => x !== b);
+          const map = getSiteBldgsMap();
+          map[siteBase] = next;
+          saveSiteBldgsMap(map);
+          renderChips();
+          renderBldgEditor();
+        });
+        bldgDelList.appendChild(pill);
+      });
+    }
+
+    document.getElementById('addBldgBtn').addEventListener('click', () => {
+      const val = newBldgInput.value.trim();
+      if (!val) return;
+      const siteBase = getCurrentLoc().siteBase;
+      const bldgs = getBldgsForSite(siteBase);
+      if (!bldgs.includes(val)) {
+        const map = getSiteBldgsMap();
+        map[siteBase] = [...bldgs, val];
+        saveSiteBldgsMap(map);
+      }
+      bldgInput.value = val;
+      localStorage.setItem('survey_bldg_name', val);
+      newBldgInput.value = '';
+      renderChips();
+      renderBldgEditor();
+      updateAllTotals();
+      showToast(`'${val}' 동 추가됨`);
+    });
+
+    const floorEditor = document.getElementById('floorEditor');
+    const maxFloorInput = document.getElementById('maxFloorInput');
+    const newFloorInput = document.getElementById('newFloorInput');
+    const floorDelList = document.getElementById('floorDelList');
+
+    function renderFloorEditor() {
+      const floors = getCustomFloors();
+      floorDelList.innerHTML = '';
+      floors.forEach(fl => {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'bldg-del-pill';
+        pill.style.background = 'var(--accent-soft)';
+        pill.style.color = 'var(--accent-ink)';
+        pill.textContent = `${fl} ×`;
+        pill.addEventListener('click', () => {
+          saveCustomFloors(floors.filter(x => x !== fl));
+          renderChips();
+          renderFloorEditor();
+        });
+        floorDelList.appendChild(pill);
+      });
+    }
+
+    document.getElementById('genFloorsBtn').addEventListener('click', () => {
+      const n = parseInt(maxFloorInput.value, 10);
+      if (!n || n < 1 || n > 100) { showToast('1~100 사이 숫자를 입력해 주세요'); return; }
+      const list = ['B2', 'B1'];
+      for (let i = 1; i <= n; i++) list.push(`${i}층`);
+      list.push('옥상');
+      saveCustomFloors(list);
+      maxFloorInput.value = '';
+      renderChips();
+      renderFloorEditor();
+      showToast(`B2~${n}층·옥상 버튼 생성 완료!`);
+    });
+
+    document.getElementById('addFloorBtn').addEventListener('click', () => {
+      const val = newFloorInput.value.trim();
+      if (!val) return;
+      const floors = getCustomFloors();
+      if (!floors.includes(val)) {
+        saveCustomFloors([...floors, val]);
+      }
+      floorInput.value = val;
+      localStorage.setItem('survey_floor_name', val);
+      newFloorInput.value = '';
+      renderChips();
+      renderFloorEditor();
+      updateAllTotals();
+      showToast(`'${val}' 추가됨`);
+    });
+
+    function renderChips() {
+      const siteBase = getCurrentLoc().siteBase;
+      const bldgs = getBldgsForSite(siteBase);
+      const curB = bldgInput.value.trim();
+      bldgChips.innerHTML = '';
+      bldgs.forEach(b => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip bldg' + (curB === b ? ' active' : '');
+        btn.textContent = b;
+        btn.addEventListener('click', () => {
+          bldgInput.value = b;
+          localStorage.setItem('survey_bldg_name', b);
+          renderChips();
+          updateAllTotals();
+        });
+        bldgChips.appendChild(btn);
+      });
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'chip-edit-btn';
+      editBtn.textContent = bldgEditor.classList.contains('open') ? '완료' : '⚙️ 동 설정';
+      editBtn.addEventListener('click', () => {
+        bldgEditor.classList.toggle('open');
+        renderBldgEditor();
+        renderChips();
+      });
+      bldgChips.appendChild(editBtn);
+
+      const curF = floorInput.value.trim();
+      const floors = getCustomFloors();
+      floorChips.innerHTML = '';
+      floors.forEach(fl => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip' + (curF === fl ? ' active' : '');
+        btn.textContent = fl;
+        btn.addEventListener('click', () => {
+          floorInput.value = fl;
+          localStorage.setItem('survey_floor_name', fl);
+          renderChips();
+          updateAllTotals();
+        });
+        floorChips.appendChild(btn);
+      });
+      const fEditBtn = document.createElement('button');
+      fEditBtn.type = 'button';
+      fEditBtn.className = 'chip-edit-btn floor-edit';
+      fEditBtn.textContent = floorEditor.classList.contains('open') ? '완료' : '⚙️ 층 설정';
+      fEditBtn.addEventListener('click', () => {
+        floorEditor.classList.toggle('open');
+        renderFloorEditor();
+        renderChips();
+      });
+      floorChips.appendChild(fEditBtn);
+    }
+
+    function getCurrentLoc() {
+      return {
+        siteBase: siteInput.value.trim() || '현장 답사',
+        building: bldgInput.value.trim() || '기본동',
+        floor: floorInput.value.trim() || '기본'
+      };
+    }
+
+    function getMergedEntriesForSite(siteBase) {
+      const items = getAllItems();
+      const history = getHistory().filter(e => e.siteBase === siteBase);
+      const loc = getCurrentLoc();
+      const curCounts = {};
+      let curTotal = 0;
+      items.forEach(it => {
+        const c = getCount(it.id);
+        curCounts[it.id] = c;
+        curTotal += c;
+      });
+
+      const entries = history.map(e => ({
+        building: e.building || '기본동',
+        floor: e.floor || '기본',
+        time: e.time,
+        counts: extractCountsFromEntry(e)
+      }));
+
+      if (siteBase === loc.siteBase && curTotal > 0) {
+        const idx = entries.findIndex(e => e.building === loc.building && e.floor === loc.floor);
+        if (idx >= 0) entries[idx].counts = curCounts;
+        else entries.push({ building: loc.building, floor: loc.floor, time: '현재', counts: curCounts });
+      }
+      return entries;
+    }
+
+    function updateAllTotals() {
+      const items = getAllItems();
+      const loc = getCurrentLoc();
+      let indoor = 0, outdoor = 0, curMoney = 0, hasAnyPrice = false;
+      for (const item of items) {
+        const c = getCount(item.id);
+        if (item.type === 'outdoor') outdoor += c;
+        else indoor += c;
+        const p = getUnitPrice(item.id);
+        if (p > 0) { hasAnyPrice = true; curMoney += c * p; }
+      }
+      indoorSumEl.textContent = indoor;
+      outdoorSumEl.textContent = outdoor;
+      totalSumEl.textContent = indoor + outdoor;
+
+      if (hasAnyPrice && curMoney > 0) {
+        currentEstBanner.style.display = 'flex';
+        currentEstLabel.textContent = isVatOn() ? '현재 층 예상 견적 (부가세 포함)' : '현재 층 예상 견적 (공급가액)';
+        currentEstAmount.textContent = formatWon(applyVat(curMoney));
+      } else {
+        currentEstBanner.style.display = 'none';
+      }
+
+      const entries = getMergedEntriesForSite(loc.siteBase);
+      const hasHistory = getHistory().some(e => e.siteBase === loc.siteBase);
+      if (!hasHistory && (indoor + outdoor) === 0) {
+        totalBoard.style.display = 'none';
+        return;
+      }
+      if (!hasHistory && entries.length <= 1) {
+        totalBoard.style.display = 'none';
+        return;
+      }
+
+      totalBoard.style.display = 'flex';
+
+      // 1) 현재 동 합계
+      const bldgEntries = entries.filter(e => e.building === loc.building);
+      if (bldgEntries.length > 0) {
+        bldgBoard.style.display = 'flex';
+        const bCounts = {};
+        let bTot = 0, bIn = 0, bOut = 0, bMoney = 0;
+        bldgEntries.forEach(e => {
+          items.forEach(it => {
+            const c = e.counts[it.id] || 0;
+            if (c > 0) {
+              bCounts[it.id] = (bCounts[it.id] || 0) + c;
+              bTot += c;
+              if (it.type === 'outdoor') bOut += c; else bIn += c;
+              bMoney += c * getUnitPrice(it.id);
+            }
+          });
+        });
+        bldgBoardTitle.textContent = `🏢 ${loc.building} 합계`;
+        bldgBoardSub.textContent = `${bldgEntries.length}개 층 · 총 ${bTot}대 (실내 ${bIn} / 실외 ${bOut})`;
+        bldgItemPills.innerHTML = '';
+        items.forEach(it => {
+          const c = bCounts[it.id] || 0;
+          if (c > 0) {
+            const p = document.createElement('span');
+            p.className = 'item-pill';
+            p.textContent = `${it.name} ${c}`;
+            bldgItemPills.appendChild(p);
+          }
+        });
+        if (bMoney > 0) {
+          bldgEstLine.style.display = 'block';
+          bldgEstLine.textContent = `${loc.building} 예상 견적: ${formatWon(applyVat(bMoney))}`;
+        } else {
+          bldgEstLine.style.display = 'none';
+        }
+      } else {
+        bldgBoard.style.display = 'none';
+      }
+
+      // 2) 현장 전체 합계 + 동별 요약
+      const bldgTotals = new Map();
+      const siteCounts = {};
+      let sTot = 0, sIn = 0, sOut = 0, sMoney = 0;
+      entries.forEach(e => {
+        let eSum = 0;
+        items.forEach(it => {
+          const c = e.counts[it.id] || 0;
+          if (c > 0) {
+            eSum += c;
+            sTot += c;
+            if (it.type === 'outdoor') sOut += c; else sIn += c;
+            siteCounts[it.id] = (siteCounts[it.id] || 0) + c;
+            sMoney += c * getUnitPrice(it.id);
+          }
+        });
+        bldgTotals.set(e.building, (bldgTotals.get(e.building) || 0) + eSum);
+      });
+
+      siteBoardTitle.textContent = `🏗️ ${loc.siteBase} 전체`;
+      siteBoardSub.textContent = `${bldgTotals.size}개 동 · 총 ${sTot}대 (실내 ${sIn} / 실외 ${sOut})`;
+
+      bldgBreakdownPills.innerHTML = '';
+      bldgTotals.forEach((cnt, bName) => {
+        const pill = document.createElement('span');
+        pill.className = 'item-pill bldg-pill';
+        pill.textContent = `${bName} ${cnt}대`;
+        bldgBreakdownPills.appendChild(pill);
+      });
+
+      totalItemPills.innerHTML = '';
+      items.forEach(it => {
+        const c = siteCounts[it.id] || 0;
+        if (c > 0) {
+          const pill = document.createElement('span');
+          pill.className = 'item-pill';
+          pill.textContent = `${it.name} ${c}`;
+          totalItemPills.appendChild(pill);
+        }
+      });
+
+      if (sMoney > 0) {
+        siteEstBanner.style.display = 'flex';
+        siteEstLabel.textContent = isVatOn() ? '현장 전체 예상 견적 (부가세 포함)' : '현장 전체 예상 견적 (공급가액)';
+        siteEstAmount.textContent = formatWon(applyVat(sMoney));
+      } else {
+        siteEstBanner.style.display = 'none';
+      }
+    }
+
+    function renderGrid() {
+      const items = getAllItems();
+      grid.innerHTML = '';
+      for (const item of items) {
+        const cnt = getCount(item.id);
+        const price = getUnitPrice(item.id);
+        const tile = document.createElement('div');
+        tile.className = 'tile' + (item.type === 'outdoor' ? ' outdoor' : '') + (cnt > 0 ? ' active' : '');
+
+        const top = document.createElement('div');
+        top.className = 'tile-top';
+        const nameWrap = document.createElement('div');
+        const nameEl = document.createElement('div');
+        nameEl.className = 'tile-name';
+        nameEl.textContent = item.name;
+        nameWrap.appendChild(nameEl);
+        if (price > 0) {
+          const priceEl = document.createElement('div');
+          priceEl.className = 'tile-price';
+          priceEl.textContent = formatWon(price);
+          nameWrap.appendChild(priceEl);
+        }
+        const badge = document.createElement('span');
+        badge.className = 'tile-badge';
+        badge.textContent = item.type === 'outdoor' ? '실외기' : '실내기';
+        top.appendChild(nameWrap);
+        top.appendChild(badge);
+
+        const bottom = document.createElement('div');
+        bottom.className = 'tile-bottom';
+        const countEl = document.createElement('div');
+        countEl.className = 'tile-count';
+        countEl.textContent = cnt;
+
+        const minusBtn = document.createElement('button');
+        minusBtn.className = 'minus-btn';
+        minusBtn.type = 'button';
+        minusBtn.textContent = '−';
+        minusBtn.disabled = cnt === 0;
+        minusBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const next = Math.max(0, getCount(item.id) - 1);
+          setCount(item.id, next);
+          countEl.textContent = next;
+          minusBtn.disabled = next === 0;
+          tile.classList.toggle('active', next > 0);
+          updateAllTotals();
+        });
+
+        bottom.appendChild(countEl);
+        bottom.appendChild(minusBtn);
+        tile.appendChild(top);
+        tile.appendChild(bottom);
+
+        tile.addEventListener('click', () => {
+          const next = getCount(item.id) + 1;
+          setCount(item.id, next);
+          countEl.textContent = next;
+          minusBtn.disabled = false;
+          tile.classList.add('active');
+          tile.classList.remove('pulse');
+          void tile.offsetWidth;
+          tile.classList.add('pulse');
+          updateAllTotals();
+        });
+
+        grid.appendChild(tile);
+      }
+      updateAllTotals();
+    }
+
+    function renderPriceGrid() {
+      const items = getAllItems();
+      priceGrid.innerHTML = '';
+      for (const item of items) {
+        const row = document.createElement('div');
+        row.className = 'price-row';
+        const lbl = document.createElement('label');
+        lbl.textContent = item.name;
+        const wrap = document.createElement('div');
+        wrap.className = 'price-input-wrap';
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.inputMode = 'numeric';
+        inp.className = 'price-input';
+        inp.placeholder = '0';
+        const saved = getUnitPrice(item.id);
+        inp.value = saved > 0 ? saved.toLocaleString('ko-KR') : '';
+        inp.addEventListener('input', () => {
+          const digits = inp.value.replace(/[^0-9]/g, '');
+          const num = digits ? parseInt(digits, 10) : 0;
+          setUnitPrice(item.id, num);
+          inp.value = num > 0 ? num.toLocaleString('ko-KR') : '';
+          renderGrid();
+        });
+        const unit = document.createElement('span');
+        unit.style.fontSize = '12px';
+        unit.style.color = 'var(--ink-muted)';
+        unit.textContent = '원';
+        wrap.appendChild(inp);
+        wrap.appendChild(unit);
+        row.appendChild(lbl);
+        row.appendChild(wrap);
+        priceGrid.appendChild(row);
+      }
+    }
+
+    document.getElementById('priceToggleBtn').addEventListener('click', () => {
+      const open = priceGrid.classList.toggle('open');
+      priceToggleArrow.textContent = open ? '▲' : '▼';
+    });
+
+    vatCheck.checked = isVatOn();
+    vatCheck.addEventListener('change', () => {
+      localStorage.setItem('survey_vat_on', vatCheck.checked ? '1' : '0');
+      updateAllTotals();
+    });
+
+    function buildCurrentSummaryText() {
+      const loc = getCurrentLoc();
+      const items = getAllItems();
+      const lines = [];
+      let indoor = 0, outdoor = 0, money = 0;
+      for (const it of items) {
+        const c = getCount(it.id);
+        if (c > 0) {
+          const p = getUnitPrice(it.id);
+          if (p > 0) { money += c * p; lines.push(`- ${it.name}: ${c}대 (${formatWon(c * p)})`); }
+          else lines.push(`- ${it.name}: ${c}대`);
+          if (it.type === 'outdoor') outdoor += c; else indoor += c;
+        }
+      }
+      if (lines.length === 0) return '';
+      let res = `[${loc.siteBase} · ${loc.building} · ${loc.floor}]\n${lines.join('\n')}\n합계: 총 ${indoor + outdoor}대 (실내 ${indoor} / 실외 ${outdoor})`;
+      if (money > 0) res += `\n예상 견적: ${formatWon(applyVat(money))} (${isVatOn() ? '부가세 포함' : '부가세 별도'})`;
+      return res;
+    }
+
+    function buildSiteSummaryText(siteBase) {
+      const items = getAllItems();
+      const entries = getMergedEntriesForSite(siteBase);
+      if (entries.length === 0) return '';
+
+      const bldgMap = new Map();
+      const totalCounts = {};
+      entries.forEach(e => {
+        if (!bldgMap.has(e.building)) bldgMap.set(e.building, []);
+        bldgMap.get(e.building).push(e);
+        items.forEach(it => { totalCounts[it.id] = (totalCounts[it.id] || 0) + (e.counts[it.id] || 0); });
+      });
+
+      let indoor = 0, outdoor = 0, money = 0;
+      const totalLines = [];
+      items.forEach(it => {
+        const c = totalCounts[it.id] || 0;
+        if (c > 0) {
+          if (it.type === 'outdoor') outdoor += c; else indoor += c;
+          const p = getUnitPrice(it.id);
+          if (p > 0) { money += c * p; totalLines.push(`- ${it.name}: ${c}대 (${formatWon(c * p)})`); }
+          else totalLines.push(`- ${it.name}: ${c}대`);
+        }
+      });
+
+      const bldgSections = [];
+      bldgMap.forEach((fList, bName) => {
+        let bSum = 0;
+        const fLines = [];
+        fList.forEach(fe => {
+          const parts = [];
+          let fSum = 0;
+          items.forEach(it => {
+            const c = fe.counts[it.id] || 0;
+            if (c > 0) { parts.push(`${it.name} ${c}`); fSum += c; }
+          });
+          bSum += fSum;
+          if (fSum > 0) fLines.push(`  · ${fe.floor} (${fSum}대): ${parts.join(', ')}`);
+        });
+        bldgSections.push(`■ ${bName} (총 ${bSum}대)\n${fLines.join('\n')}`);
+      });
+
+      let res = `[${siteBase} 전체 수량 및 견적]\n${totalLines.join('\n')}\n합계: 총 ${indoor + outdoor}대 (실내 ${indoor} / 실외 ${outdoor})`;
+      if (money > 0) res += `\n예상 견적: ${formatWon(applyVat(money))} (${isVatOn() ? '부가세 포함' : '부가세 별도'})`;
+      res += `\n\n[동별 · 층별 내역]\n${bldgSections.join('\n')}`;
+      return res;
+    }
+
+    function showSummaryPreviewBox(text) {
+      summaryPreviewText.value = text;
+      summaryPreview.classList.add('show');
+      try {
+        summaryPreviewText.focus();
+        summaryPreviewText.setSelectionRange(0, text.length);
+      } catch (e) {}
+    }
+
+    function legacyCopy(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-1000px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      } catch (e) { return false; }
+    }
+
+    // 클립보드 복사 먼저 시도 → 성공 시 토스트, 실패 시 요약 미리보기 박스
+    async function openSummaryPreview(text) {
+      let copied = false;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try {
+          await navigator.clipboard.writeText(text);
+          copied = true;
+        } catch (e) { copied = false; }
+      }
+      if (!copied) copied = legacyCopy(text);
+
+      if (copied) {
+        summaryPreview.classList.remove('show');
+        showToast('복사 완료!');
+        return;
+      }
+      showSummaryPreviewBox(text);
+      showToast('아래 요약 칸을 꾹 눌러 복사해 주세요');
+    }
+
+    document.getElementById('closePreviewBtn').addEventListener('click', () => summaryPreview.classList.remove('show'));
+    document.getElementById('copyBtn').addEventListener('click', () => {
+      const text = buildCurrentSummaryText();
+      if (!text) { showToast('먼저 제품 수량을 눌러 주세요'); return; }
+      openSummaryPreview(text);
+    });
+    document.getElementById('copyAllBtn').addEventListener('click', () => {
+      const text = buildSiteSummaryText(getCurrentLoc().siteBase);
+      if (!text) { showToast('집계할 수량이 없습니다'); return; }
+      openSummaryPreview(text);
+    });
+
+    function csvEscape(v) {
+      const s = String(v == null ? '' : v);
+      return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }
+
+    function triggerCsvDownload(filename, rows) {
+      const csv = '\uFEFF' + rows.map(r => r.map(csvEscape).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function buildRowsForCounts(siteBase, building, floor, timeStr, countsMap) {
+      const items = getAllItems();
+      const rows = [];
+      let indoor = 0, outdoor = 0, money = 0;
+      for (const it of items) {
+        const c = countsMap[it.id] || 0;
+        if (c > 0) {
+          const p = getUnitPrice(it.id);
+          const amt = p * c;
+          money += amt;
+          if (it.type === 'outdoor') outdoor += c; else indoor += c;
+          rows.push([siteBase, building, floor, timeStr, it.type === 'outdoor' ? '실외기' : '실내기', it.name, c, p || '', amt || '']);
+        }
+      }
+      if (rows.length > 0) {
+        rows.push([siteBase, building, floor, timeStr, '층 소계', `실내 ${indoor} / 실외 ${outdoor}`, indoor + outdoor, '', money || '']);
+      }
+      return rows;
+    }
+
+    document.getElementById('excelBtn').addEventListener('click', () => {
+      exportSiteExcel(getCurrentLoc().siteBase);
+    });
+
+    function exportSiteExcel(siteBase) {
+      const now = new Date();
+      const stamp = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}_${pad2(now.getHours())}${pad2(now.getMinutes())}`;
+      const timeStr = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+      const items = getAllItems();
+      const entries = getMergedEntriesForSite(siteBase);
+      if (entries.length === 0) { showToast('내려받을 내역이 없습니다'); return; }
+
+      const rows = [['현장명', '동', '층', '일시', '구분', '품목', '수량', '단가', '금액']];
+      const totalCounts = {};
+      const bldgMap = new Map();
+      entries.forEach(e => {
+        if (!bldgMap.has(e.building)) bldgMap.set(e.building, []);
+        bldgMap.get(e.building).push(e);
+        items.forEach(it => { totalCounts[it.id] = (totalCounts[it.id] || 0) + (e.counts[it.id] || 0); });
+      });
+
+      bldgMap.forEach((fList, bName) => {
+        let bIn = 0, bOut = 0, bMoney = 0;
+        fList.forEach(e => {
+          buildRowsForCounts(siteBase, bName, e.floor, e.time, e.counts).forEach(r => rows.push(r));
+          items.forEach(it => {
+            const c = e.counts[it.id] || 0;
+            if (c > 0) {
+              if (it.type === 'outdoor') bOut += c; else bIn += c;
+              bMoney += c * getUnitPrice(it.id);
+            }
+          });
+        });
+        rows.push([siteBase, bName, '동 소계', timeStr, '동 합계', `실내 ${bIn} / 실외 ${bOut}`, bIn + bOut, '', bMoney || '']);
+      });
+
+      rows.push([]);
+      rows.push([siteBase, '전체', '전체 합계', timeStr, '품목별 합계', '', '', '', '']);
+      let gIn = 0, gOut = 0, gMoney = 0;
+      items.forEach(it => {
+        const c = totalCounts[it.id] || 0;
+        if (c > 0) {
+          const p = getUnitPrice(it.id);
+          const amt = p * c;
+          gMoney += amt;
+          if (it.type === 'outdoor') gOut += c; else gIn += c;
+          rows.push([siteBase, '전체', '전체 합계', timeStr, it.type === 'outdoor' ? '실외기' : '실내기', it.name, c, p || '', amt || '']);
+        }
+      });
+      rows.push([siteBase, '전체', '전체 합계', timeStr, '총합계(공급가)', `실내 ${gIn} / 실외 ${gOut}`, gIn + gOut, '', gMoney || '']);
+      if (gMoney > 0 && isVatOn()) {
+        rows.push([siteBase, '전체', '전체 합계', timeStr, '총합계(부가세포함)', '', gIn + gOut, '', applyVat(gMoney)]);
+      }
+
+      const safe = siteBase.replace(/[\\/:*?"<>|]/g, '_');
+      triggerCsvDownload(`현장전체_${safe}_${stamp}.csv`, rows);
+      showToast('현장 전체 엑셀 파일을 준비했습니다');
+    }
+
+    document.getElementById('excelAllBtn').addEventListener('click', () => exportSiteExcel(getCurrentLoc().siteBase));
+
+    document.getElementById('saveBtn').addEventListener('click', () => {
+      const items = getAllItems();
+      const counts = {};
+      const parts = [];
+      let total = 0;
+      for (const it of items) {
+        const c = getCount(it.id);
+        if (c > 0) { counts[it.id] = c; parts.push(`${it.name} ${c}`); total += c; }
+      }
+      if (total === 0) { showToast('저장할 수량이 없습니다'); return; }
+
+      const now = new Date();
+      const timeStr = `${now.getMonth() + 1}/${now.getDate()} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+      const loc = getCurrentLoc();
+      const siteFull = `${loc.siteBase} ${loc.building} ${loc.floor}`;
+
+      const list = getHistory();
+      const existingIdx = list.findIndex(e => e.siteBase === loc.siteBase && e.building === loc.building && e.floor === loc.floor);
+      const entryObj = {
+        site: siteFull,
+        siteBase: loc.siteBase,
+        building: loc.building,
+        floor: loc.floor,
+        total,
+        time: timeStr,
+        detail: parts.join(' · '),
+        fullText: buildCurrentSummaryText(),
+        counts
+      };
+
+      if (existingIdx >= 0) {
+        list[existingIdx] = entryObj;
+        showToast(`'${loc.building} ${loc.floor}' 기록을 업데이트했습니다`);
+      } else {
+        list.unshift(entryObj);
+        showToast(`'${loc.building} ${loc.floor}' 저장 완료!`);
+      }
+      saveHistory(list.slice(0, 80));
+      renderHistory();
+      updateAllTotals();
+    });
+
+    function renderHistory() {
+      const list = getHistory();
+      if (list.length === 0) { historySection.style.display = 'none'; return; }
+      historySection.style.display = 'flex';
+      historyList.innerHTML = '';
+
+      const siteGroups = new Map();
+      list.forEach((entry, idx) => {
+        const sb = entry.siteBase || '현장 답사';
+        if (!siteGroups.has(sb)) siteGroups.set(sb, new Map());
+        const bMap = siteGroups.get(sb);
+        const bName = entry.building || '기본동';
+        if (!bMap.has(bName)) bMap.set(bName, []);
+        bMap.get(bName).push({ entry, idx });
+      });
+
+      siteGroups.forEach((bMap, siteBase) => {
+        const siteBox = document.createElement('div');
+        siteBox.className = 'site-group';
+        let siteTotal = 0;
+        bMap.forEach(arr => arr.forEach(x => { siteTotal += (x.entry.total || 0); }));
+
+        const sHead = document.createElement('div');
+        sHead.className = 'site-group-head';
+        const sName = document.createElement('div');
+        sName.className = 'site-group-name';
+        sName.textContent = `🏗️ ${siteBase}`;
+        const sRight = document.createElement('div');
+        sRight.style.display = 'flex';
+        sRight.style.alignItems = 'center';
+        sRight.style.gap = '6px';
+        const sMeta = document.createElement('span');
+        sMeta.className = 'site-group-meta';
+        sMeta.textContent = `${bMap.size}개 동 · ${siteTotal}대`;
+        const sExcel = document.createElement('button');
+        sExcel.className = 'btn-sm';
+        sExcel.style.background = 'var(--money-soft)';
+        sExcel.style.color = 'var(--money-ink)';
+        sExcel.textContent = '전체엑셀';
+        sExcel.addEventListener('click', () => exportSiteExcel(siteBase));
+
+        sRight.appendChild(sMeta);
+        sRight.appendChild(sExcel);
+        sHead.appendChild(sName);
+        sHead.appendChild(sRight);
+        siteBox.appendChild(sHead);
+
+        bMap.forEach((arr, bName) => {
+          const bBox = document.createElement('div');
+          bBox.className = 'bldg-group';
+          const bTotal = arr.reduce((a, x) => a + (x.entry.total || 0), 0);
+
+          const bHead = document.createElement('div');
+          bHead.className = 'bldg-group-head';
+          const bTitle = document.createElement('div');
+          bTitle.className = 'bldg-group-name';
+          bTitle.textContent = `🏢 ${bName} (${arr.length}개 층 · ${bTotal}대)`;
+          bHead.appendChild(bTitle);
+          bBox.appendChild(bHead);
+
+          arr.forEach(({ entry, idx }) => {
+            const item = document.createElement('div');
+            item.className = 'floor-item';
+            const head = document.createElement('div');
+            head.className = 'floor-head';
+            const title = document.createElement('div');
+            title.className = 'floor-title';
+            title.textContent = `${entry.floor || '기본'} (${entry.total}대)`;
+            const time = document.createElement('div');
+            time.className = 'floor-time';
+            time.textContent = entry.time;
+            head.appendChild(title);
+            head.appendChild(time);
+
+            const detail = document.createElement('div');
+            detail.className = 'floor-detail';
+            detail.textContent = entry.detail;
+
+            const actions = document.createElement('div');
+            actions.className = 'floor-actions';
+
+            const loadBtn = document.createElement('button');
+            loadBtn.className = 'btn-sm';
+            loadBtn.style.background = 'var(--accent-soft)';
+            loadBtn.style.color = 'var(--accent-ink)';
+            loadBtn.textContent = '불러오기';
+            loadBtn.addEventListener('click', () => {
+              siteInput.value = entry.siteBase || '';
+              bldgInput.value = entry.building || '';
+              floorInput.value = entry.floor || '';
+              localStorage.setItem('survey_site_name', siteInput.value);
+              localStorage.setItem('survey_bldg_name', bldgInput.value);
+              localStorage.setItem('survey_floor_name', floorInput.value);
+              const counts = extractCountsFromEntry(entry);
+              getAllItems().forEach(it => setCount(it.id, counts[it.id] || 0));
+              renderChips();
+              renderGrid();
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+              showToast(`'${entry.building} ${entry.floor}' 불러왔습니다`);
+            });
+
+            const copyOld = document.createElement('button');
+            copyOld.className = 'btn-sm';
+            copyOld.style.background = 'var(--surface-2)';
+            copyOld.style.color = 'var(--ink)';
+            copyOld.textContent = '요약';
+            copyOld.addEventListener('click', () => {
+              if (!entry.fullText) { showToast('요약할 내용이 없습니다'); return; }
+              openSummaryPreview(entry.fullText);
+            });
+
+            const delOld = document.createElement('button');
+            delOld.className = 'btn-sm';
+            delOld.style.background = 'var(--danger-soft)';
+            delOld.style.color = 'var(--danger)';
+            delOld.textContent = '삭제';
+            delOld.addEventListener('click', () => {
+              const next = getHistory();
+              next.splice(idx, 1);
+              saveHistory(next);
+              renderHistory();
+              updateAllTotals();
+            });
+
+            actions.appendChild(loadBtn);
+            actions.appendChild(copyOld);
+            actions.appendChild(delOld);
+            item.appendChild(head);
+            item.appendChild(detail);
+            item.appendChild(actions);
+            bBox.appendChild(item);
+          });
+          siteBox.appendChild(bBox);
+        });
+        historyList.appendChild(siteBox);
+      });
+    }
+
+    document.getElementById('resetBtn').addEventListener('click', () => confirmBar.classList.add('show'));
+    document.getElementById('cancelResetBtn').addEventListener('click', () => confirmBar.classList.remove('show'));
+    document.getElementById('confirmResetBtn').addEventListener('click', () => {
+      getAllItems().forEach(it => setCount(it.id, 0));
+      confirmBar.classList.remove('show');
+      renderGrid();
+      showToast('현재 층 카운트를 초기화했습니다');
+    });
+
+    document.getElementById('addItemBtn').addEventListener('click', () => {
+      const nameInput = document.getElementById('customName');
+      const typeSelect = document.getElementById('customType');
+      const name = nameInput.value.trim();
+      if (!name) return;
+      const custom = getCustomItems();
+      custom.push({ id: 'c_' + Date.now(), name, type: typeSelect.value });
+      localStorage.setItem('survey_custom_items', JSON.stringify(custom));
+      nameInput.value = '';
+      renderGrid();
+      renderPriceGrid();
+      showToast(`'${name}' 추가됨`);
+    });
+
+    siteInput.value = localStorage.getItem('survey_site_name') || '';
+    bldgInput.value = localStorage.getItem('survey_bldg_name') || '';
+    floorInput.value = localStorage.getItem('survey_floor_name') || '';
+    siteInput.addEventListener('input', () => { localStorage.setItem('survey_site_name', siteInput.value); renderChips(); if (bldgEditor.classList.contains('open')) renderBldgEditor(); updateAllTotals(); });
+    bldgInput.addEventListener('input', () => { localStorage.setItem('survey_bldg_name', bldgInput.value); renderChips(); updateAllTotals(); });
+    floorInput.addEventListener('input', () => { localStorage.setItem('survey_floor_name', floorInput.value); renderChips(); updateAllTotals(); });
+
+    renderChips();
+    renderPriceGrid();
+    renderGrid();
+    renderHistory();
+  </script>
+</body>
+</html>
