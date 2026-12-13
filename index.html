@@ -11,8 +11,8 @@
   <meta name="theme-color" content="#f1f5f9" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#0b1120" media="(prefers-color-scheme: dark)" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=2" />
   <style>
     :root {
       --bg: #f1f5f9;
@@ -21,9 +21,9 @@
       --ink: #0f172a;
       --ink-muted: #64748b;
       --border: #cbd5e1;
-      --accent: #0284c7;
-      --accent-soft: #e0f2fe;
-      --accent-ink: #0369a1;
+      --accent: #eb2e67;
+      --accent-soft: #fce7ef;
+      --accent-ink: #be185d;
       --outdoor: #d97706;
       --outdoor-soft: #fef3c7;
       --outdoor-ink: #b45309;
@@ -47,9 +47,9 @@
         --ink: #f8fafc;
         --ink-muted: #94a3b8;
         --border: #334155;
-        --accent: #38bdf8;
-        --accent-soft: rgba(56, 189, 248, 0.15);
-        --accent-ink: #7dd3fc;
+        --accent: #f472b6;
+        --accent-soft: rgba(235, 46, 103, 0.16);
+        --accent-ink: #fbcfe8;
         --outdoor: #fbbf24;
         --outdoor-soft: rgba(251, 191, 36, 0.15);
         --outdoor-ink: #fde68a;
@@ -549,10 +549,42 @@
     .sent-log-meta { font-size: 12px; font-weight: 700; color: var(--money-ink); }
     .sent-log-lines { font-size: 12px; color: var(--ink-2); line-height: 1.5; white-space: pre-line; }
     .sent-log-actions { display: flex; gap: 6px; margin-top: 2px; }
+    .brand-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 2px 4px 0;
+    }
+    .brand-bar img {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      box-shadow: 0 1px 4px rgba(235, 46, 103, 0.22);
+    }
+    .brand-bar-title {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--ink);
+      letter-spacing: -0.3px;
+      line-height: 1.15;
+    }
+    .brand-bar-sub {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
   </style>
 </head>
 <body>
   <div class="app">
+    <div class="brand-bar">
+      <img src="icon-192.png?v=2" alt="체크하마 로고" />
+      <div>
+        <div class="brand-bar-title">체크하마</div>
+        <div class="brand-bar-sub">현장답사 수량 카운터</div>
+      </div>
+    </div>
     <!-- 현장 > 동 > 층 입력 -->
     <div class="card">
       <div class="loc-grid">
