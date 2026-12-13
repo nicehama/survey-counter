@@ -508,6 +508,47 @@
     }
     .send-scope-opt.active { border-color: #db2777; background: rgba(219, 39, 119, 0.08); }
     .send-modal-btns { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; margin-top: 4px; }
+    .sp-chips-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+    .sp-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 7px 11px; border-radius: 999px; font-size: 13px; font-weight: 700;
+      border: 1.5px solid var(--line); background: var(--surface-2); color: var(--ink);
+      cursor: pointer; user-select: none;
+    }
+    .sp-chip.active { border-color: #db2777; background: rgba(219, 39, 119, 0.12); color: #be185d; }
+    .sp-chip-del {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 16px; height: 16px; border-radius: 50%; font-size: 11px; line-height: 1;
+      background: rgba(0,0,0,0.08); color: var(--muted); border: none; cursor: pointer; padding: 0;
+    }
+    .sp-add-row { display: flex; gap: 6px; align-items: center; }
+    .hq-sent-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--money-soft);
+      color: var(--money-ink);
+      margin-left: 6px;
+    }
+    .sent-log-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .sent-log-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .sent-log-title { font-size: 14px; font-weight: 800; color: var(--ink); }
+    .sent-log-time { font-size: 11px; color: var(--muted); font-weight: 600; }
+    .sent-log-meta { font-size: 12px; font-weight: 700; color: var(--money-ink); }
+    .sent-log-lines { font-size: 12px; color: var(--ink-2); line-height: 1.5; white-space: pre-line; }
+    .sent-log-actions { display: flex; gap: 6px; margin-top: 2px; }
   </style>
 </head>
 <body>
@@ -688,6 +729,15 @@
       </div>
       <div id="historyList" style="display:flex;flex-direction:column;gap:10px;"></div>
     </div>
+
+    <div id="sentHistorySection" class="card" style="display:none;">
+      <div class="section-label" style="padding:0;">
+        <span>📤 본사 전송 내역</span>
+        <button id="clearSentLogsBtn" class="btn-sm" style="background:var(--surface-2);color:var(--muted);">전체 비우기</button>
+      </div>
+      <div style="font-size:11px;color:var(--muted);line-height:1.45;">이 기기에서 본사(예약하마)로 보낸 기록입니다. 내역을 지워도 본사에 들어간 데이터는 유지됩니다.</div>
+      <div id="sentHistoryList" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
   </div>
 
   <div id="toast" class="toast"></div>
@@ -695,8 +745,12 @@
   <div id="sendModal" class="send-modal-backdrop">
     <div class="send-modal">
       <div class="send-modal-title">📤 본사(예약하마)로 전송</div>
-      <div class="send-modal-sub">영업사원 이름을 적으면 본사 체크하마에 담당자가 함께 표시돼요.</div>
-      <input id="salespersonInput" class="text-input" type="text" placeholder="영업사원 이름 (예: 홍길동)" />
+      <div class="send-modal-sub">영업사원을 선택하면 본사 체크하마에 담당자가 함께 표시돼요.</div>
+      <div id="spChipsWrap" class="sp-chips-wrap"></div>
+      <div class="sp-add-row">
+        <input id="salespersonInput" class="text-input" type="text" placeholder="직접 입력 또는 새 영업사원 추가" style="flex:1;" />
+        <button id="addSalespersonBtn" class="btn btn-secondary" type="button" style="height:40px;padding:0 12px;white-space:nowrap;">+ 등록</button>
+      </div>
       <div class="send-scope-group">
         <label class="send-scope-opt active" id="scopeAllOpt">
           <input type="radio" name="sendScope" value="all" checked />
@@ -1870,6 +1924,12 @@
             const title = document.createElement('div');
             title.className = 'floor-title';
             title.textContent = `${entry.floor || '기본'} (${entry.total}대)`;
+            if (entry.hqSentAt) {
+              const sentBadge = document.createElement('span');
+              sentBadge.className = 'hq-sent-badge';
+              sentBadge.textContent = `✅ 전송됨 ${entry.hqSentAt}`;
+              title.appendChild(sentBadge);
+            }
             const time = document.createElement('div');
             time.className = 'floor-time';
             time.textContent = entry.time;
@@ -1989,6 +2049,13 @@
     noteInput.addEventListener('input', () => localStorage.setItem('survey_note', noteInput.value));
 
     const HQ_SUBMIT_URL = 'https://yayakhama.vercel.app/api/survey-submit';
+    const HQ_SENT_LOGS_KEY = 'survey_hq_sent_logs';
+    const SP_LIST_KEY = 'survey_salespersons';
+    const DEFAULT_SALESPERSONS = ['이수호', '최정석', '최영준', '이학수'];
+    const sentHistorySection = document.getElementById('sentHistorySection');
+    const sentHistoryList = document.getElementById('sentHistoryList');
+    const spChipsWrap = document.getElementById('spChipsWrap');
+    const addSalespersonBtn = document.getElementById('addSalespersonBtn');
     const sendModal = document.getElementById('sendModal');
     const salespersonInput = document.getElementById('salespersonInput');
     const scopeAllOpt = document.getElementById('scopeAllOpt');
@@ -1998,9 +2065,74 @@
     const sendStatusMsg = document.getElementById('sendStatusMsg');
     const confirmSendBtn = document.getElementById('confirmSendBtn');
 
-    salespersonInput.value = localStorage.getItem('survey_salesperson') || '';
+    function getSalespersons() {
+      try {
+        const raw = localStorage.getItem(SP_LIST_KEY);
+        if (!raw) return [...DEFAULT_SALESPERSONS];
+        const arr = JSON.parse(raw);
+        return Array.isArray(arr) && arr.length > 0 ? arr : [...DEFAULT_SALESPERSONS];
+      } catch { return [...DEFAULT_SALESPERSONS]; }
+    }
+
+    function saveSalespersons(arr) {
+      localStorage.setItem(SP_LIST_KEY, JSON.stringify(arr));
+    }
+
+    function renderSalespersonChips() {
+      const list = getSalespersons();
+      const current = salespersonInput.value.trim();
+      spChipsWrap.innerHTML = '';
+      list.forEach(name => {
+        const chip = document.createElement('div');
+        chip.className = 'sp-chip' + (current === name ? ' active' : '');
+        const label = document.createElement('span');
+        label.textContent = name;
+        chip.addEventListener('click', (e) => {
+          if (e.target.classList.contains('sp-chip-del')) return;
+          salespersonInput.value = name;
+          localStorage.setItem('survey_salesperson', name);
+          renderSalespersonChips();
+        });
+        chip.appendChild(label);
+        if (list.length > 1) {
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'sp-chip-del';
+          del.title = `${name} 목록에서 삭제`;
+          del.textContent = '×';
+          del.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const next = getSalespersons().filter(x => x !== name);
+            saveSalespersons(next);
+            if (salespersonInput.value.trim() === name) {
+              salespersonInput.value = next[0] || '';
+              localStorage.setItem('survey_salesperson', salespersonInput.value);
+            }
+            renderSalespersonChips();
+          });
+          chip.appendChild(del);
+        }
+        spChipsWrap.appendChild(chip);
+      });
+    }
+
+    salespersonInput.value = localStorage.getItem('survey_salesperson') || DEFAULT_SALESPERSONS[0];
     salespersonInput.addEventListener('input', () => {
       localStorage.setItem('survey_salesperson', salespersonInput.value.trim());
+      renderSalespersonChips();
+    });
+
+    addSalespersonBtn.addEventListener('click', () => {
+      const name = salespersonInput.value.trim();
+      if (!name) { showToast('등록할 영업사원 이름을 적어 주세요'); return; }
+      const list = getSalespersons();
+      if (!list.includes(name)) {
+        list.push(name);
+        saveSalespersons(list);
+      }
+      localStorage.setItem('survey_salesperson', name);
+      renderSalespersonChips();
+      showToast(`'${name}' 영업사원으로 등록했습니다`);
     });
 
     document.querySelectorAll('input[name="sendScope"]').forEach(r => {
@@ -2057,6 +2189,140 @@
       };
     }
 
+    function getHqSentLogs() {
+      try {
+        const arr = JSON.parse(localStorage.getItem(HQ_SENT_LOGS_KEY) || '[]');
+        return Array.isArray(arr) ? arr : [];
+      } catch { return []; }
+    }
+
+    function saveHqSentLogs(arr) {
+      localStorage.setItem(HQ_SENT_LOGS_KEY, JSON.stringify(arr.slice(0, 50)));
+    }
+
+    function formatShortTime(d = new Date()) {
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      return `${m}/${day} ${hh}:${mm}`;
+    }
+
+    function markHistorySent(records, sentAt, salesperson) {
+      const list = getHistory();
+      let changed = false;
+      records.forEach(r => {
+        const idx = list.findIndex(e =>
+          (e.siteBase || e.site) === r.site &&
+          (e.building || '기본동') === (r.building || '기본동') &&
+          (e.floor || '1층') === (r.floor || '1층')
+        );
+        if (idx >= 0) {
+          list[idx].hqSentAt = sentAt;
+          list[idx].hqSentBy = salesperson || '';
+          changed = true;
+        }
+      });
+      if (changed) saveHistory(list);
+    }
+
+    function renderSentHistory() {
+      const logs = getHqSentLogs();
+      if (logs.length === 0) {
+        sentHistorySection.style.display = 'none';
+        return;
+      }
+      sentHistorySection.style.display = 'flex';
+      sentHistoryList.innerHTML = '';
+      logs.forEach((log, idx) => {
+        const card = document.createElement('div');
+        card.className = 'sent-log-card';
+
+        const head = document.createElement('div');
+        head.className = 'sent-log-head';
+        const title = document.createElement('div');
+        title.className = 'sent-log-title';
+        title.textContent = `🏗️ ${log.site || '현장'}`;
+        const time = document.createElement('div');
+        time.className = 'sent-log-time';
+        time.textContent = log.sentAt || '';
+        head.appendChild(title);
+        head.appendChild(time);
+
+        const meta = document.createElement('div');
+        meta.className = 'sent-log-meta';
+        const who = log.salesperson ? `담당: ${log.salesperson}` : '담당자 미입력';
+        meta.textContent = `✅ 본사 전송 완료 · ${who} · ${log.count || 0}개 층 · 총 ${log.totalUnits || 0}대`;
+
+        const lines = document.createElement('div');
+        lines.className = 'sent-log-lines';
+        lines.textContent = (Array.isArray(log.records) ? log.records : [])
+          .map(r => `• ${r.building || '기본동'} ${r.floor || ''} (${r.total || 0}대): ${r.detail || ''}`)
+          .join('\n');
+
+        const actions = document.createElement('div');
+        actions.className = 'sent-log-actions';
+
+        const resendBtn = document.createElement('button');
+        resendBtn.className = 'btn-sm';
+        resendBtn.style.background = 'var(--accent-soft)';
+        resendBtn.style.color = 'var(--accent-ink)';
+        resendBtn.textContent = '🔄 다시 전송';
+        resendBtn.addEventListener('click', async () => {
+          if (!Array.isArray(log.records) || log.records.length === 0) return;
+          resendBtn.disabled = true;
+          resendBtn.textContent = '전송 중...';
+          try {
+            const res = await fetch(HQ_SUBMIT_URL, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ salesperson: log.salesperson || '', records: log.records })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.ok) throw new Error(data.error || `전송 실패 (${res.status})`);
+            const nowStr = formatShortTime();
+            const next = getHqSentLogs();
+            next[idx].sentAt = nowStr;
+            saveHqSentLogs(next);
+            markHistorySent(log.records, nowStr, log.salesperson || '');
+            renderHistory();
+            renderSentHistory();
+            showToast(`✅ 다시 전송 완료! (${data.saved || log.records.length}건)`);
+          } catch (err) {
+            showToast('전송 실패: ' + (err.message || '네트워크 확인'));
+            resendBtn.disabled = false;
+            resendBtn.textContent = '🔄 다시 전송';
+          }
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'btn-sm';
+        delBtn.style.background = 'var(--danger-soft)';
+        delBtn.style.color = 'var(--danger)';
+        delBtn.textContent = '기록 삭제';
+        delBtn.addEventListener('click', () => {
+          const next = getHqSentLogs();
+          next.splice(idx, 1);
+          saveHqSentLogs(next);
+          renderSentHistory();
+        });
+
+        actions.appendChild(resendBtn);
+        actions.appendChild(delBtn);
+        card.appendChild(head);
+        card.appendChild(meta);
+        if (lines.textContent) card.appendChild(lines);
+        card.appendChild(actions);
+        sentHistoryList.appendChild(card);
+      });
+    }
+
+    document.getElementById('clearSentLogsBtn').addEventListener('click', () => {
+      saveHqSentLogs([]);
+      renderSentHistory();
+      showToast('기기 내 본사 전송 내역을 비웠습니다');
+    });
+
     function openSendModal() {
       autoSaveCurrentFloor();
       renderHistory();
@@ -2068,6 +2334,7 @@
       sendStatusMsg.style.display = 'none';
       confirmSendBtn.disabled = false;
       confirmSendBtn.textContent = '본사로 전송하기';
+      renderSalespersonChips();
       sendModal.classList.add('show');
     }
 
@@ -2123,6 +2390,23 @@
         if (!res.ok || !data.ok) {
           throw new Error(data.error || `전송 실패 (${res.status})`);
         }
+        const sentAt = formatShortTime();
+        const totalUnits = records.reduce((s, r) => s + (r.total || 0), 0);
+        const logs = getHqSentLogs();
+        logs.unshift({
+          id: 'hq_' + Date.now(),
+          sentAt,
+          salesperson,
+          site: loc.siteBase,
+          scope,
+          count: records.length,
+          totalUnits,
+          records
+        });
+        saveHqSentLogs(logs);
+        markHistorySent(records, sentAt, salesperson);
+        renderHistory();
+        renderSentHistory();
         sendModal.classList.remove('show');
         showToast(`✅ 본사 전송 완료! (${data.saved || records.length}건)`);
       } catch (err) {
@@ -2138,6 +2422,7 @@
     renderPriceGrid();
     renderGrid();
     renderHistory();
+    renderSentHistory();
   </script>
 </body>
 </html>
