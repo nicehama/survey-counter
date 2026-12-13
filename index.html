@@ -4,18 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>현장답사 수량 카운터</title>
-
-  <!-- 아이폰 사파리 홈 화면 추가(PWA) -->
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="수량카운터" />
-  <meta name="theme-color" content="#0284c7" media="(prefers-color-scheme: light)" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#f1f5f9" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#0b1120" media="(prefers-color-scheme: dark)" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
-
   <style>
     :root {
       --bg: #f1f5f9;
@@ -83,7 +80,7 @@
     .app {
       max-width: 920px;
       margin: 0 auto;
-      padding: calc(12px + env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+      padding: calc(12px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -165,6 +162,16 @@
     .chip.active {
       background: var(--accent);
       border-color: var(--accent);
+      color: #fff;
+    }
+    .chip.brand.active {
+      background: #0f766e;
+      border-color: #0f766e;
+      color: #fff;
+    }
+    .chip.note.active {
+      background: #b45309;
+      border-color: #b45309;
       color: #fff;
     }
     .chip.bldg.active {
@@ -580,6 +587,24 @@
 
     <div id="grid" class="grid"></div>
 
+    <!-- 브랜드 · 차단기 · 비고 -->
+    <div class="card">
+      <div class="section-label" style="padding:0;">
+        <span>🏷️ 브랜드 · 차단기 · 비고</span>
+        <span style="font-size:11px;font-weight:500;">복수 선택 가능</span>
+      </div>
+      <div class="chips-row">
+        <span class="chips-tag" style="width:36px;">브랜드</span>
+        <div id="brandChips" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+      </div>
+      <input id="breakerInput" class="text-input" type="text" placeholder="⚡ 차단기 위치 (예: 복도 끝 분전함, 계단실 옆)" />
+      <div class="chips-row">
+        <span class="chips-tag" style="width:36px;">특이</span>
+        <div id="noteChips" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+      </div>
+      <input id="noteInput" class="text-input" type="text" placeholder="📝 추가 비고 메모 (예: 천장 높이 4m, 야간 작업)" />
+    </div>
+
     <div id="confirmBar" class="confirm-bar">
       <span class="confirm-text">현재 층 카운트를 0으로 초기화할까요?</span>
       <div class="confirm-btns">
@@ -645,6 +670,66 @@
 
     const DEFAULT_BLDGS = ['본관', '별관', '신관'];
     const DEFAULT_FLOORS = ['B1', '1층', '2층', '3층', '4층', '5층', '6층', '7층', '8층', '9층', '10층', '옥상'];
+    const BRAND_LIST = ['삼성', 'LG', '캐리어', 'FCU'];
+    const NOTE_TAGS = ['엘베없음', '오래된건물', '수도멀리있음', '사다리필요', '주차협소'];
+
+    const brandChips = document.getElementById('brandChips');
+    const noteChips = document.getElementById('noteChips');
+    const breakerInput = document.getElementById('breakerInput');
+    const noteInput = document.getElementById('noteInput');
+
+    function getSelectedSet(key) {
+      try {
+        const arr = JSON.parse(localStorage.getItem(key) || '[]');
+        return Array.isArray(arr) ? arr : [];
+      } catch { return []; }
+    }
+    function saveSelectedSet(key, arr) {
+      localStorage.setItem(key, JSON.stringify(arr));
+    }
+
+    function renderMetaChips() {
+      const selBrands = getSelectedSet('survey_brands');
+      brandChips.innerHTML = '';
+      BRAND_LIST.forEach(b => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip brand' + (selBrands.includes(b) ? ' active' : '');
+        btn.textContent = b;
+        btn.addEventListener('click', () => {
+          const cur = getSelectedSet('survey_brands');
+          const next = cur.includes(b) ? cur.filter(x => x !== b) : [...cur, b];
+          saveSelectedSet('survey_brands', next);
+          renderMetaChips();
+        });
+        brandChips.appendChild(btn);
+      });
+
+      const selNotes = getSelectedSet('survey_note_tags');
+      noteChips.innerHTML = '';
+      NOTE_TAGS.forEach(t => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip note' + (selNotes.includes(t) ? ' active' : '');
+        btn.textContent = t;
+        btn.addEventListener('click', () => {
+          const cur = getSelectedSet('survey_note_tags');
+          const next = cur.includes(t) ? cur.filter(x => x !== t) : [...cur, t];
+          saveSelectedSet('survey_note_tags', next);
+          renderMetaChips();
+        });
+        noteChips.appendChild(btn);
+      });
+    }
+
+    function getCurrentMeta() {
+      const brands = getSelectedSet('survey_brands').join(', ');
+      const breaker = breakerInput.value.trim();
+      const tags = getSelectedSet('survey_note_tags');
+      const freeNote = noteInput.value.trim();
+      const notes = [...tags, ...(freeNote ? [freeNote] : [])].join(', ');
+      return { brands, breaker, notes };
+    }
 
     function getCustomFloors() {
       try {
@@ -962,13 +1047,23 @@
         building: e.building || '기본동',
         floor: e.floor || '기본',
         time: e.time,
-        counts: extractCountsFromEntry(e)
+        counts: extractCountsFromEntry(e),
+        brands: e.brands || '',
+        breaker: e.breaker || '',
+        notes: e.notes || ''
       }));
 
       if (siteBase === loc.siteBase && curTotal > 0) {
+        const meta = getCurrentMeta();
         const idx = entries.findIndex(e => e.building === loc.building && e.floor === loc.floor);
-        if (idx >= 0) entries[idx].counts = curCounts;
-        else entries.push({ building: loc.building, floor: loc.floor, time: '현재', counts: curCounts });
+        if (idx >= 0) {
+          entries[idx].counts = curCounts;
+          entries[idx].brands = meta.brands;
+          entries[idx].breaker = meta.breaker;
+          entries[idx].notes = meta.notes;
+        } else {
+          entries.push({ building: loc.building, floor: loc.floor, time: '현재', counts: curCounts, ...meta });
+        }
       }
       return entries;
     }
@@ -1233,6 +1328,10 @@
       if (lines.length === 0) return '';
       let res = `[${loc.siteBase} · ${loc.building} · ${loc.floor}]\n${lines.join('\n')}\n합계: 총 ${indoor + outdoor}대 (실내 ${indoor} / 실외 ${outdoor})`;
       if (money > 0) res += `\n예상 견적: ${formatWon(applyVat(money))} (${isVatOn() ? '부가세 포함' : '부가세 별도'})`;
+      const meta = getCurrentMeta();
+      if (meta.brands) res += `\n브랜드: ${meta.brands}`;
+      if (meta.breaker) res += `\n차단기: ${meta.breaker}`;
+      if (meta.notes) res += `\n비고: ${meta.notes}`;
       return res;
     }
 
@@ -1273,7 +1372,15 @@
             if (c > 0) { parts.push(`${it.name} ${c}`); fSum += c; }
           });
           bSum += fSum;
-          if (fSum > 0) fLines.push(`  · ${fe.floor} (${fSum}대): ${parts.join(', ')}`);
+          if (fSum > 0) {
+            let line = `  · ${fe.floor} (${fSum}대): ${parts.join(', ')}`;
+            const extras = [];
+            if (fe.brands) extras.push(`브랜드:${fe.brands}`);
+            if (fe.breaker) extras.push(`차단기:${fe.breaker}`);
+            if (fe.notes) extras.push(`비고:${fe.notes}`);
+            if (extras.length > 0) line += ` [${extras.join(' / ')}]`;
+            fLines.push(line);
+          }
         });
         bldgSections.push(`■ ${bName} (총 ${bSum}대)\n${fLines.join('\n')}`);
       });
@@ -1287,47 +1394,31 @@
     function showSummaryPreviewBox(text) {
       summaryPreviewText.value = text;
       summaryPreview.classList.add('show');
-      try {
-        summaryPreviewText.focus();
-        summaryPreviewText.setSelectionRange(0, text.length);
-      } catch (e) {}
+      summaryPreviewText.focus();
+      summaryPreviewText.setSelectionRange(0, text.length);
+      showToast('아래 요약 칸을 꾹 눌러 복사해 주세요');
     }
 
-    function legacyCopy(text) {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.setAttribute('readonly', '');
-        ta.style.position = 'fixed';
-        ta.style.top = '-1000px';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        ta.setSelectionRange(0, text.length);
-        const ok = document.execCommand('copy');
-        document.body.removeChild(ta);
-        return ok;
-      } catch (e) { return false; }
-    }
-
-    // 클립보드 복사 먼저 시도 → 성공 시 토스트, 실패 시 요약 미리보기 박스
     async function openSummaryPreview(text) {
-      let copied = false;
       if (navigator.clipboard && navigator.clipboard.writeText) {
         try {
           await navigator.clipboard.writeText(text);
-          copied = true;
-        } catch (e) { copied = false; }
+          showToast('복사 완료!');
+          return;
+        } catch {}
       }
-      if (!copied) copied = legacyCopy(text);
-
-      if (copied) {
-        summaryPreview.classList.remove('show');
-        showToast('복사 완료!');
-        return;
-      }
+      summaryPreviewText.value = text;
+      summaryPreview.classList.add('show');
+      summaryPreviewText.focus();
+      summaryPreviewText.setSelectionRange(0, text.length);
+      try {
+        if (document.execCommand('copy')) {
+          showToast('복사 완료!');
+          summaryPreview.classList.remove('show');
+          return;
+        }
+      } catch {}
       showSummaryPreviewBox(text);
-      showToast('아래 요약 칸을 꾹 눌러 복사해 주세요');
     }
 
     document.getElementById('closePreviewBtn').addEventListener('click', () => summaryPreview.classList.remove('show'));
@@ -1357,9 +1448,10 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    function buildRowsForCounts(siteBase, building, floor, timeStr, countsMap) {
+    function buildRowsForCounts(siteBase, building, floor, timeStr, countsMap, meta) {
       const items = getAllItems();
       const rows = [];
+      const m = meta || {};
       let indoor = 0, outdoor = 0, money = 0;
       for (const it of items) {
         const c = countsMap[it.id] || 0;
@@ -1368,11 +1460,11 @@
           const amt = p * c;
           money += amt;
           if (it.type === 'outdoor') outdoor += c; else indoor += c;
-          rows.push([siteBase, building, floor, timeStr, it.type === 'outdoor' ? '실외기' : '실내기', it.name, c, p || '', amt || '']);
+          rows.push([siteBase, building, floor, timeStr, it.type === 'outdoor' ? '실외기' : '실내기', it.name, c, p || '', amt || '', m.brands || '', m.breaker || '', m.notes || '']);
         }
       }
       if (rows.length > 0) {
-        rows.push([siteBase, building, floor, timeStr, '층 소계', `실내 ${indoor} / 실외 ${outdoor}`, indoor + outdoor, '', money || '']);
+        rows.push([siteBase, building, floor, timeStr, '층 소계', `실내 ${indoor} / 실외 ${outdoor}`, indoor + outdoor, '', money || '', m.brands || '', m.breaker || '', m.notes || '']);
       }
       return rows;
     }
@@ -1389,7 +1481,7 @@
       const entries = getMergedEntriesForSite(siteBase);
       if (entries.length === 0) { showToast('내려받을 내역이 없습니다'); return; }
 
-      const rows = [['현장명', '동', '층', '일시', '구분', '품목', '수량', '단가', '금액']];
+      const rows = [['현장명', '동', '층', '일시', '구분', '품목', '수량', '단가', '금액', '브랜드', '차단기위치', '비고']];
       const totalCounts = {};
       const bldgMap = new Map();
       entries.forEach(e => {
@@ -1401,7 +1493,7 @@
       bldgMap.forEach((fList, bName) => {
         let bIn = 0, bOut = 0, bMoney = 0;
         fList.forEach(e => {
-          buildRowsForCounts(siteBase, bName, e.floor, e.time, e.counts).forEach(r => rows.push(r));
+          buildRowsForCounts(siteBase, bName, e.floor, e.time, e.counts, e).forEach(r => rows.push(r));
           items.forEach(it => {
             const c = e.counts[it.id] || 0;
             if (c > 0) {
@@ -1410,11 +1502,11 @@
             }
           });
         });
-        rows.push([siteBase, bName, '동 소계', timeStr, '동 합계', `실내 ${bIn} / 실외 ${bOut}`, bIn + bOut, '', bMoney || '']);
+        rows.push([siteBase, bName, '동 소계', timeStr, '동 합계', `실내 ${bIn} / 실외 ${bOut}`, bIn + bOut, '', bMoney || '', '', '', '']);
       });
 
       rows.push([]);
-      rows.push([siteBase, '전체', '전체 합계', timeStr, '품목별 합계', '', '', '', '']);
+      rows.push([siteBase, '전체', '전체 합계', timeStr, '품목별 합계', '', '', '', '', '', '', '']);
       let gIn = 0, gOut = 0, gMoney = 0;
       items.forEach(it => {
         const c = totalCounts[it.id] || 0;
@@ -1423,12 +1515,12 @@
           const amt = p * c;
           gMoney += amt;
           if (it.type === 'outdoor') gOut += c; else gIn += c;
-          rows.push([siteBase, '전체', '전체 합계', timeStr, it.type === 'outdoor' ? '실외기' : '실내기', it.name, c, p || '', amt || '']);
+          rows.push([siteBase, '전체', '전체 합계', timeStr, it.type === 'outdoor' ? '실외기' : '실내기', it.name, c, p || '', amt || '', '', '', '']);
         }
       });
-      rows.push([siteBase, '전체', '전체 합계', timeStr, '총합계(공급가)', `실내 ${gIn} / 실외 ${gOut}`, gIn + gOut, '', gMoney || '']);
+      rows.push([siteBase, '전체', '전체 합계', timeStr, '총합계(공급가)', `실내 ${gIn} / 실외 ${gOut}`, gIn + gOut, '', gMoney || '', '', '', '']);
       if (gMoney > 0 && isVatOn()) {
-        rows.push([siteBase, '전체', '전체 합계', timeStr, '총합계(부가세포함)', '', gIn + gOut, '', applyVat(gMoney)]);
+        rows.push([siteBase, '전체', '전체 합계', timeStr, '총합계(부가세포함)', '', gIn + gOut, '', applyVat(gMoney), '', '', '']);
       }
 
       const safe = siteBase.replace(/[\\/:*?"<>|]/g, '_');
@@ -1456,6 +1548,7 @@
 
       const list = getHistory();
       const existingIdx = list.findIndex(e => e.siteBase === loc.siteBase && e.building === loc.building && e.floor === loc.floor);
+      const meta = getCurrentMeta();
       const entryObj = {
         site: siteFull,
         siteBase: loc.siteBase,
@@ -1465,7 +1558,13 @@
         time: timeStr,
         detail: parts.join(' · '),
         fullText: buildCurrentSummaryText(),
-        counts
+        counts,
+        brands: meta.brands,
+        breaker: meta.breaker,
+        notes: meta.notes,
+        brandArr: getSelectedSet('survey_brands'),
+        noteTagArr: getSelectedSet('survey_note_tags'),
+        freeNote: noteInput.value.trim()
       };
 
       if (existingIdx >= 0) {
@@ -1556,7 +1655,9 @@
 
             const detail = document.createElement('div');
             detail.className = 'floor-detail';
-            detail.textContent = entry.detail;
+            const extraInfo = [entry.brands ? `🏷️${entry.brands}` : '', entry.breaker ? `⚡${entry.breaker}` : '', entry.notes ? `📝${entry.notes}` : ''].filter(Boolean).join(' · ');
+            detail.textContent = entry.detail + (extraInfo ? `\n${extraInfo}` : '');
+            detail.style.whiteSpace = 'pre-line';
 
             const actions = document.createElement('div');
             actions.className = 'floor-actions';
@@ -1573,9 +1674,16 @@
               localStorage.setItem('survey_site_name', siteInput.value);
               localStorage.setItem('survey_bldg_name', bldgInput.value);
               localStorage.setItem('survey_floor_name', floorInput.value);
+              saveSelectedSet('survey_brands', Array.isArray(entry.brandArr) ? entry.brandArr : []);
+              saveSelectedSet('survey_note_tags', Array.isArray(entry.noteTagArr) ? entry.noteTagArr : []);
+              breakerInput.value = entry.breaker || '';
+              noteInput.value = entry.freeNote || '';
+              localStorage.setItem('survey_breaker', breakerInput.value);
+              localStorage.setItem('survey_note', noteInput.value);
               const counts = extractCountsFromEntry(entry);
               getAllItems().forEach(it => setCount(it.id, counts[it.id] || 0));
               renderChips();
+              renderMetaChips();
               renderGrid();
               window.scrollTo({ top: 0, behavior: 'smooth' });
               showToast(`'${entry.building} ${entry.floor}' 불러왔습니다`);
@@ -1586,10 +1694,7 @@
             copyOld.style.background = 'var(--surface-2)';
             copyOld.style.color = 'var(--ink)';
             copyOld.textContent = '요약';
-            copyOld.addEventListener('click', () => {
-              if (!entry.fullText) { showToast('요약할 내용이 없습니다'); return; }
-              openSummaryPreview(entry.fullText);
-            });
+            copyOld.addEventListener('click', () => openSummaryPreview(entry.fullText));
 
             const delOld = document.createElement('button');
             delOld.className = 'btn-sm';
@@ -1648,7 +1753,13 @@
     bldgInput.addEventListener('input', () => { localStorage.setItem('survey_bldg_name', bldgInput.value); renderChips(); updateAllTotals(); });
     floorInput.addEventListener('input', () => { localStorage.setItem('survey_floor_name', floorInput.value); renderChips(); updateAllTotals(); });
 
+    breakerInput.value = localStorage.getItem('survey_breaker') || '';
+    noteInput.value = localStorage.getItem('survey_note') || '';
+    breakerInput.addEventListener('input', () => localStorage.setItem('survey_breaker', breakerInput.value));
+    noteInput.addEventListener('input', () => localStorage.setItem('survey_note', noteInput.value));
+
     renderChips();
+    renderMetaChips();
     renderPriceGrid();
     renderGrid();
     renderHistory();
