@@ -354,7 +354,16 @@
     }
 
     .tile-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 4px; }
+    .tile-name-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
     .tile-name { font-size: 16px; font-weight: 800; line-height: 1.25; word-break: keep-all; }
+    .tile-brand-btn {
+      font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px;
+      border: 1px dashed var(--line); background: var(--surface-2); color: var(--ink-muted);
+      cursor: pointer; font-family: inherit; line-height: 1.3;
+    }
+    .tile-brand-btn.set {
+      border-style: solid; border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink);
+    }
     .tile-price { font-size: 11px; color: var(--money-ink); font-weight: 700; margin-top: 2px; }
     .tile-badge {
       font-size: 10px; font-weight: 700; padding: 3px 6px; border-radius: 999px;
@@ -709,6 +718,7 @@
           const next = cur.includes(b) ? cur.filter(x => x !== b) : [...cur, b];
           saveSelectedSet('survey_brands', next);
           renderMetaChips();
+          renderGrid();
         });
         brandChips.appendChild(btn);
       });
@@ -837,6 +847,28 @@
       return isNaN(val) || val < 0 ? 0 : val;
     }
     function setCount(id, val) { localStorage.setItem('survey_cnt_' + id, String(Math.max(0, val))); }
+
+    function getItemBrand(id) {
+      return localStorage.getItem('survey_item_brand_' + id) || '';
+    }
+    function setItemBrand(id, b) {
+      if (b) localStorage.setItem('survey_item_brand_' + id, b);
+      else localStorage.removeItem('survey_item_brand_' + id);
+    }
+    function getAllItemBrandsMap() {
+      const map = {};
+      getAllItems().forEach(it => {
+        const b = getItemBrand(it.id);
+        if (b) map[it.id] = b;
+      });
+      return map;
+    }
+    function getEffectiveItemBrand(id, itemBrandsOverride) {
+      const explicit = itemBrandsOverride ? (itemBrandsOverride[id] || '') : getItemBrand(id);
+      if (explicit) return explicit;
+      const floorBrands = getSelectedSet('survey_brands');
+      return floorBrands.length === 1 ? floorBrands[0] : '';
+    }
 
     function getUnitPrice(id) {
       const val = parseInt(localStorage.getItem('survey_price_' + id) || '0', 10);
@@ -1012,6 +1044,7 @@
       const now = new Date();
       const timeStr = `${now.getMonth() + 1}/${now.getDate()} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
       const meta = getCurrentMeta();
+      const itemBrands = getAllItemBrandsMap();
       const entryObj = {
         site: `${loc.siteBase} ${loc.building} ${loc.floor}`,
         siteBase: loc.siteBase,
@@ -1022,6 +1055,7 @@
         detail: parts.join(' · '),
         fullText: buildCurrentSummaryText(),
         counts,
+        itemBrands,
         brands: meta.brands,
         ceilingHeight: meta.ceilingHeight,
         breaker: meta.breaker,
@@ -1040,14 +1074,20 @@
       const entry = list.find(e => (e.siteBase || '현장 답사') === siteBase && (e.building || '기본동') === building && (e.floor || '기본') === floor);
       if (entry) {
         const counts = extractCountsFromEntry(entry);
-        getAllItems().forEach(it => setCount(it.id, counts[it.id] || 0));
+        getAllItems().forEach(it => {
+          setCount(it.id, counts[it.id] || 0);
+          setItemBrand(it.id, (entry.itemBrands && entry.itemBrands[it.id]) || '');
+        });
         saveSelectedSet('survey_brands', Array.isArray(entry.brandArr) ? entry.brandArr : []);
         saveSelectedSet('survey_note_tags', Array.isArray(entry.noteTagArr) ? entry.noteTagArr : []);
         heightInput.value = entry.ceilingHeight || '';
         breakerInput.value = entry.breaker || '';
         noteInput.value = entry.freeNote || '';
       } else {
-        getAllItems().forEach(it => setCount(it.id, 0));
+        getAllItems().forEach(it => {
+          setCount(it.id, 0);
+          setItemBrand(it.id, '');
+        });
         saveSelectedSet('survey_brands', []);
         saveSelectedSet('survey_note_tags', []);
         heightInput.value = '';
@@ -1311,10 +1351,30 @@
         const top = document.createElement('div');
         top.className = 'tile-top';
         const nameWrap = document.createElement('div');
+        const nameRow = document.createElement('div');
+        nameRow.className = 'tile-name-row';
         const nameEl = document.createElement('div');
         nameEl.className = 'tile-name';
         nameEl.textContent = item.name;
-        nameWrap.appendChild(nameEl);
+        const brandBtn = document.createElement('button');
+        brandBtn.type = 'button';
+        const effBrand = getEffectiveItemBrand(item.id);
+        brandBtn.className = 'tile-brand-btn' + (effBrand ? ' set' : '');
+        brandBtn.textContent = effBrand || '브랜드';
+        brandBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const cycle = ['', ...BRAND_LIST];
+          const cur = getItemBrand(item.id);
+          const nextIdx = (cycle.indexOf(cur) + 1) % cycle.length;
+          const nextB = cycle[nextIdx];
+          setItemBrand(item.id, nextB);
+          const disp = getEffectiveItemBrand(item.id);
+          brandBtn.textContent = disp || '브랜드';
+          brandBtn.className = 'tile-brand-btn' + (disp ? ' set' : '');
+        });
+        nameRow.appendChild(nameEl);
+        nameRow.appendChild(brandBtn);
+        nameWrap.appendChild(nameRow);
         if (price > 0) {
           const priceEl = document.createElement('div');
           priceEl.className = 'tile-price';
@@ -1426,8 +1486,10 @@
         const c = getCount(it.id);
         if (c > 0) {
           const p = getUnitPrice(it.id);
-          if (p > 0) { money += c * p; lines.push(`- ${it.name}: ${c}대 (${formatWon(c * p)})`); }
-          else lines.push(`- ${it.name}: ${c}대`);
+          const b = getEffectiveItemBrand(it.id);
+          const label = b ? `${it.name}(${b})` : it.name;
+          if (p > 0) { money += c * p; lines.push(`- ${label}: ${c}대 (${formatWon(c * p)})`); }
+          else lines.push(`- ${label}: ${c}대`);
           if (it.type === 'outdoor') outdoor += c; else indoor += c;
         }
       }
@@ -1657,6 +1719,7 @@
       const list = getHistory();
       const existingIdx = list.findIndex(e => e.siteBase === loc.siteBase && e.building === loc.building && e.floor === loc.floor);
       const meta = getCurrentMeta();
+      const itemBrands = getAllItemBrandsMap();
       const entryObj = {
         site: siteFull,
         siteBase: loc.siteBase,
@@ -1667,6 +1730,7 @@
         detail: parts.join(' · '),
         fullText: buildCurrentSummaryText(),
         counts,
+        itemBrands,
         brands: meta.brands,
         ceilingHeight: meta.ceilingHeight,
         breaker: meta.breaker,
@@ -1792,7 +1856,10 @@
               localStorage.setItem('survey_breaker', breakerInput.value);
               localStorage.setItem('survey_note', noteInput.value);
               const counts = extractCountsFromEntry(entry);
-              getAllItems().forEach(it => setCount(it.id, counts[it.id] || 0));
+              getAllItems().forEach(it => {
+                setCount(it.id, counts[it.id] || 0);
+                setItemBrand(it.id, (entry.itemBrands && entry.itemBrands[it.id]) || '');
+              });
               renderChips();
               renderMetaChips();
               renderGrid();
