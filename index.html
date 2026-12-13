@@ -487,6 +487,27 @@
       opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; z-index: 100; white-space: nowrap;
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .btn-hq { background: linear-gradient(135deg, #ec4899, #db2777); color: #fff; }
+    .send-modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 60;
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .send-modal-backdrop.show { display: flex; }
+    .send-modal {
+      width: 100%; max-width: 400px; background: var(--surface); border: 1px solid var(--line);
+      border-radius: 18px; padding: 18px; box-shadow: 0 18px 40px rgba(0,0,0,0.22);
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .send-modal-title { font-size: 16px; font-weight: 800; }
+    .send-modal-sub { font-size: 12.5px; color: var(--ink-muted); line-height: 1.45; }
+    .send-scope-group { display: flex; flex-direction: column; gap: 6px; }
+    .send-scope-opt {
+      display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+      border: 1.5px solid var(--line); border-radius: 12px; cursor: pointer; font-size: 13px; font-weight: 700;
+      background: var(--surface-2);
+    }
+    .send-scope-opt.active { border-color: #db2777; background: rgba(219, 39, 119, 0.08); }
+    .send-modal-btns { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; margin-top: 4px; }
   </style>
 </head>
 <body>
@@ -586,6 +607,7 @@
       <div class="actions-row">
         <button id="copyAllBtn" class="btn btn-primary" style="height:40px;">📋 현장 전체 요약</button>
         <button id="excelAllBtn" class="btn btn-money" style="height:40px;">📊 현장 전체 엑셀</button>
+        <button id="sendHqTopBtn" class="btn btn-hq" style="grid-column:span 2;height:42px;">📤 본사(예약하마)로 전송</button>
       </div>
     </div>
 
@@ -631,6 +653,7 @@
       <button id="saveBtn" class="btn btn-primary" style="grid-column:span 2;">💾 이 층 기록 저장하기</button>
       <button id="copyBtn" class="btn btn-secondary">📋 현재 층 요약</button>
       <button id="excelBtn" class="btn btn-money">📊 현장 전체 엑셀</button>
+      <button id="sendHqBtn" class="btn btn-hq" style="grid-column:span 2;">📤 본사(예약하마)로 전송</button>
       <button id="resetBtn" class="btn btn-danger" style="grid-column:span 2;">🔄 현재 층 초기화</button>
     </div>
 
@@ -668,6 +691,29 @@
   </div>
 
   <div id="toast" class="toast"></div>
+
+  <div id="sendModal" class="send-modal-backdrop">
+    <div class="send-modal">
+      <div class="send-modal-title">📤 본사(예약하마)로 전송</div>
+      <div class="send-modal-sub">영업사원 이름을 적으면 본사 체크하마에 담당자가 함께 표시돼요.</div>
+      <input id="salespersonInput" class="text-input" type="text" placeholder="영업사원 이름 (예: 홍길동)" />
+      <div class="send-scope-group">
+        <label class="send-scope-opt active" id="scopeAllOpt">
+          <input type="radio" name="sendScope" value="all" checked />
+          <span id="scopeAllLabel">이 현장 전체 층 보내기</span>
+        </label>
+        <label class="send-scope-opt" id="scopeCurOpt">
+          <input type="radio" name="sendScope" value="current" />
+          <span id="scopeCurLabel">현재 보고 있는 층만 보내기</span>
+        </label>
+      </div>
+      <div id="sendStatusMsg" style="font-size:12px;color:var(--danger);display:none;"></div>
+      <div class="send-modal-btns">
+        <button id="cancelSendBtn" class="btn btn-secondary" style="height:44px;">취소</button>
+        <button id="confirmSendBtn" class="btn btn-hq" style="height:44px;">본사로 전송하기</button>
+      </div>
+    </div>
+  </div>
 
   <script>
     const DEFAULT_ITEMS = [
@@ -1941,6 +1987,150 @@
     heightInput.addEventListener('input', () => { localStorage.setItem('survey_ceiling_height', heightInput.value); renderMetaChips(); });
     breakerInput.addEventListener('input', () => localStorage.setItem('survey_breaker', breakerInput.value));
     noteInput.addEventListener('input', () => localStorage.setItem('survey_note', noteInput.value));
+
+    const HQ_SUBMIT_URL = 'https://yayakhama.vercel.app/api/survey-submit';
+    const sendModal = document.getElementById('sendModal');
+    const salespersonInput = document.getElementById('salespersonInput');
+    const scopeAllOpt = document.getElementById('scopeAllOpt');
+    const scopeCurOpt = document.getElementById('scopeCurOpt');
+    const scopeAllLabel = document.getElementById('scopeAllLabel');
+    const scopeCurLabel = document.getElementById('scopeCurLabel');
+    const sendStatusMsg = document.getElementById('sendStatusMsg');
+    const confirmSendBtn = document.getElementById('confirmSendBtn');
+
+    salespersonInput.value = localStorage.getItem('survey_salesperson') || '';
+    salespersonInput.addEventListener('input', () => {
+      localStorage.setItem('survey_salesperson', salespersonInput.value.trim());
+    });
+
+    document.querySelectorAll('input[name="sendScope"]').forEach(r => {
+      r.addEventListener('change', () => {
+        scopeAllOpt.classList.toggle('active', r.value === 'all' && r.checked);
+        scopeCurOpt.classList.toggle('active', r.value === 'current' && r.checked);
+      });
+    });
+
+    function getUnitPricesMap() {
+      const m = {};
+      getAllItems().forEach(it => {
+        const p = getUnitPrice(it.id);
+        if (p > 0) m[it.id] = p;
+      });
+      return m;
+    }
+
+    function buildPayloadFromEntry(entry) {
+      const counts = extractCountsFromEntry(entry);
+      const itemBrands = entry.itemBrands || {};
+      const items = getAllItems();
+      let total = 0;
+      let supply = 0;
+      const parts = [];
+      items.forEach(it => {
+        const c = counts[it.id] || 0;
+        if (c > 0) {
+          total += c;
+          supply += c * getUnitPrice(it.id);
+          const b = itemBrands[it.id] || ((Array.isArray(entry.brandArr) && entry.brandArr.length === 1) ? entry.brandArr[0] : '');
+          parts.push(b ? `${it.name}(${b}) ${c}` : `${it.name} ${c}`);
+        }
+      });
+      return {
+        site: entry.siteBase || getCurrentLoc().siteBase,
+        building: entry.building || '기본동',
+        floor: entry.floor || '1층',
+        counts,
+        custom_items: getCustomItems(),
+        unit_prices: getUnitPricesMap(),
+        brands: Array.isArray(entry.brandArr) ? entry.brandArr : [],
+        item_brands: itemBrands,
+        ceiling_height: entry.ceilingHeight || '',
+        breaker_location: entry.breaker || '',
+        note_chips: Array.isArray(entry.noteTagArr) ? entry.noteTagArr : [],
+        note: entry.freeNote || '',
+        total,
+        est_supply: supply,
+        vat_included: isVatOn(),
+        detail: parts.join(' · ') || '수량 없음',
+        memo: entry.fullText || ''
+      };
+    }
+
+    function openSendModal() {
+      autoSaveCurrentFloor();
+      renderHistory();
+      const loc = getCurrentLoc();
+      const list = getHistory().filter(e => (e.siteBase || e.site) === loc.siteBase);
+      const curTotal = getAllItems().reduce((s, it) => s + getCount(it.id), 0);
+      scopeAllLabel.textContent = `${loc.siteBase} 저장된 전체 층 (${list.length}개 층)`;
+      scopeCurLabel.textContent = `현재 층만 (${loc.building} ${loc.floor} · ${curTotal}대)`;
+      sendStatusMsg.style.display = 'none';
+      confirmSendBtn.disabled = false;
+      confirmSendBtn.textContent = '본사로 전송하기';
+      sendModal.classList.add('show');
+    }
+
+    document.getElementById('sendHqTopBtn').addEventListener('click', openSendModal);
+    document.getElementById('sendHqBtn').addEventListener('click', openSendModal);
+    document.getElementById('cancelSendBtn').addEventListener('click', () => sendModal.classList.remove('show'));
+    sendModal.addEventListener('click', (e) => { if (e.target === sendModal) sendModal.classList.remove('show'); });
+
+    confirmSendBtn.addEventListener('click', async () => {
+      const salesperson = salespersonInput.value.trim();
+      localStorage.setItem('survey_salesperson', salesperson);
+      const scope = document.querySelector('input[name="sendScope"]:checked')?.value || 'all';
+      const loc = getCurrentLoc();
+      let records = [];
+      if (scope === 'all') {
+        const list = getHistory().filter(e => (e.siteBase || e.site) === loc.siteBase);
+        records = list.map(buildPayloadFromEntry);
+      }
+      if (records.length === 0) {
+        const curCounts = {};
+        getAllItems().forEach(it => { const c = getCount(it.id); if (c > 0) curCounts[it.id] = c; });
+        const curEntry = {
+          siteBase: loc.siteBase,
+          building: loc.building,
+          floor: loc.floor,
+          counts: curCounts,
+          itemBrands: getAllItemBrandsMap(),
+          brandArr: getSelectedSet('survey_brands'),
+          ceilingHeight: heightInput.value.trim(),
+          breaker: breakerInput.value.trim(),
+          noteTagArr: getSelectedSet('survey_note_tags'),
+          freeNote: noteInput.value.trim(),
+          fullText: buildCurrentSummaryText()
+        };
+        if (Object.keys(curCounts).length === 0) {
+          sendStatusMsg.textContent = '수량을 1대 이상 찍은 뒤 전송해 주세요.';
+          sendStatusMsg.style.display = 'block';
+          return;
+        }
+        records = [buildPayloadFromEntry(curEntry)];
+      }
+
+      confirmSendBtn.disabled = true;
+      confirmSendBtn.textContent = '전송 중...';
+      sendStatusMsg.style.display = 'none';
+      try {
+        const res = await fetch(HQ_SUBMIT_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ salesperson, records })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || `전송 실패 (${res.status})`);
+        }
+        sendModal.classList.remove('show');
+        showToast(`✅ 본사 전송 완료! (${data.saved || records.length}건)`);
+      } catch (err) {
+        sendStatusMsg.textContent = '전송 중 오류가 났습니다: ' + (err.message || '네트워크 확인');
+        sendStatusMsg.style.display = 'block';
+        confirmSendBtn.disabled = false;
+        confirmSendBtn.textContent = '다시 전송하기';
+      }
+    });
 
     renderChips();
     renderMetaChips();
